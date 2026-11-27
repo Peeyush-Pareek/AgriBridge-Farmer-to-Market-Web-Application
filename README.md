@@ -1,46 +1,71 @@
-# AgriBridge — upgraded prototype
+# AgriBridge — PostgreSQL version for Render
 
-A Flask + SQLite academic prototype for a farmer-to-market marketplace with separate Farmer, Buyer and Delivery Vendor roles.
+This version keeps the existing Flask pages and role-based workflows while using Render PostgreSQL instead of SQLite.
 
-## Included in this build
-- Role-based registration and login; password hashes are stored instead of plain-text passwords.
-- Separate Farmer, Buyer and Vendor dashboards.
-- Normalized relational schema with primary/foreign keys: `users`, `farmers`, `buyers`, `vendors`, `crops`, `listings`, `orders`, `order_items`, `locality_prices`, `deliveries`, `reviews`.
-- Unique product, farmer, buyer, vendor and order IDs.
-- Buyer order items keep `farmer_id` and the `unit_price` at the time of ordering, so past orders remain traceable if listing prices later change.
-- Farmer listing management and buyer order accept/reject.
-- Locality reference prices (clearly labelled illustrative demo data).
-- Supplier search by crop/locality, farmer rating display (rating starts as “New”), pickup/delivery choice, vendor fee/capacity comparison and delivery status updates.
-- JSON endpoints: `/api/health`, `/api/listings`, `/api/orders`.
+## Included
+- Flask app with Farmer, Buyer and Vendor dashboards.
+- PostgreSQL schema with primary keys, foreign keys and unique constraints.
+- `migrate_sqlite_to_postgres.py` to copy the existing `agribridge.db` records while preserving IDs.
+- Render-compatible Gunicorn start command.
 
-## Run on Windows (VS Code terminal)
-1. Extract this ZIP to a new folder, e.g. `C:\Users\<your-user>\Downloads\AgriBridge_V2`.
-2. Open that folder in VS Code and select **Terminal → New Terminal**.
-3. Run:
-   ```powershell
-   py -m venv .venv
-   .\.venv\Scripts\Activate.ps1
-   python -m pip install -r requirements.txt
-   python app.py
-   ```
-   If PowerShell blocks activation, run `py -m pip install -r requirements.txt` and `py app.py` without activating the environment.
-4. Open `http://127.0.0.1:5000`.
-5. Register one account for each role. Use a different email address for each account and a password of at least 8 characters.
+## IMPORTANT: Back up first
+Keep the original `agribridge.db` in a safe folder. The migration script reads it and does not modify it. Do not delete the old SQLite database until the PostgreSQL app has been tested.
 
-The SQLite database `agribridge.db` is created automatically in the same folder on first run. Stop the server with Ctrl+C.
+## 1. Install dependencies locally
 
-## Suggested demo flow
-1. Register a farmer account and add tomatoes (or another crop).
-2. Register a vendor account and set its service area, delivery fee and capacity.
-3. Register a buyer account, search for the crop and place a pickup order.
-4. Place another order using delivery and choose a vendor.
-5. Log back in as the farmer to accept/reject the buyer request; log in as the vendor to update delivery status.
-6. Visit `/api/listings`, `/api/orders` and `/api/health` to demonstrate the JSON API.
+```powershell
+py -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -r requirements.txt
+```
 
-## Notes and limitations
-- This is a review/demo prototype, not production-ready software. Change `app.secret_key` and use HTTPS before deployment.
-- Locality reference prices are **illustrative demo data**, not live market prices. Replace them with a reliable, dated market-price source before making real recommendations.
-- Vendor distance/routing currently uses locality labels rather than a live road-routing API; vendor service-area matching is not yet geospatial.
-- Ratings are displayed from the `reviews` table; the UI does not yet include a completed-order review form.
-- There is no payment gateway, SMS/email notification, identity verification or live GPS tracking.
-- The original prototype ZIP did not contain its previous `agribridge.db`; this build creates a new normalized database. Do not copy an old SQLite database into this folder without a deliberate migration.
+## 2. Create PostgreSQL tables on Render
+
+Set `DATABASE_URL` in your Render Web Service Environment to the PostgreSQL **Internal Database URL**. Add a strong `SECRET_KEY` environment variable. The app creates its tables automatically on startup.
+
+For a local migration run, use the PostgreSQL **External Database URL** in the local terminal as shown below. Do not commit either URL or put it in source code.
+
+## 3. Migrate the existing SQLite data
+
+Copy your original `agribridge.db` into this project folder (or pass its path). In PowerShell:
+
+```powershell
+$env:DATABASE_URL = "YOUR_RENDER_EXTERNAL_DATABASE_URL"
+python migrate_sqlite_to_postgres.py --sqlite .\agribridge.db
+```
+
+The script copies records in foreign-key order and preserves IDs. It is safe to rerun for the same primary keys. It does not modify the SQLite file. After migration, verify counts in pgAdmin before switching traffic.
+
+## 4. Configure Render Web Service
+
+In Render → AgriBridge Web Service → Environment, set:
+- `DATABASE_URL` = PostgreSQL **Internal Database URL** (not the external URL)
+- `SECRET_KEY` = a long random secret value
+
+Build Command:
+
+```text
+pip install -r requirements.txt
+```
+
+Start Command:
+
+```text
+gunicorn app:app --bind 0.0.0.0:$PORT
+```
+
+Deploy after the environment variables are saved.
+
+## 5. Verify
+
+Open:
+- `/api/health` — should report `database: PostgreSQL` and `status: ok`.
+- `/api/listings` — should return the migrated listings.
+- `/api/orders` — should return orders if any exist.
+
+In pgAdmin, refresh `Schemas → public → Tables`. The app schema includes `users`, `farmers`, `buyers`, `vendors`, `crops`, `listings`, `locality_prices`, `orders`, `order_items`, `deliveries`, and `reviews`.
+
+## Important notes
+- This migration preserves the schema and workflows in the supplied project; it does not add an AI price-prediction model. Locality reference prices seeded by the prototype are labelled illustrative demo data, not verified live market prices.
+- The PostgreSQL database shown in Render's dashboard is on a free plan with an expiry notice. Check Render's current plan/retention policy and upgrade or export data before the displayed expiry date if you need continued persistence.
+- Rotate any database password previously exposed in chat. Use the newly generated credentials/URL in Render Environment settings.

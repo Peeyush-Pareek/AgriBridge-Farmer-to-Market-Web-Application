@@ -1,2 +1,4 @@
 Flask>=3.0,<4.0
-gunicorn
+gunicorn>=22.0
+psycopg[binary]>=3.2
+python-dotenv>=1.0
