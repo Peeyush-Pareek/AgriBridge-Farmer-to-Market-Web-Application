@@ -1,3 +1,184 @@
+
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{% block title %}AgriBridge{% endblock %}</title><link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}"></head>
-<body><header class="topbar"><a class="brand" href="{{ url_for('index') }}"><span class="brand-icon">✳</span> AgriBridge</a><nav>{% if session.get('user_id') %}<span class="welcome">{{ session.get('name') }} · {{ session.get('role')|title }}</span><a href="{{ url_for('dashboard') }}">Dashboard</a><a href="{{ url_for('logout') }}">Log out</a>{% else %}<a href="{{ url_for('login') }}">Log in</a><a class="nav-cta" href="{{ url_for('register') }}">Create account</a>{% endif %}</nav></header><main class="container">{% with messages = get_flashed_messages(with_categories=true) %}{% if messages %}<div class="flashes">{% for category,message in messages %}<div class="flash {{ category }}">{{ message }}</div>{% endfor %}</div>{% endif %}{% endwith %}{% block content %}{% endblock %}</main><footer>AgriBridge · Local produce, connected simply <span>Prototype · Use verified market prices before real-world deployment</span></footer></body></html>
+<html lang="{{ session.get('language', 'en') }}">
+
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <title>{% block title %}AgriBridge{% endblock %}</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+    <!-- Navigation Bar -->
+    <header class="topbar">
+
+        <a class="brand" href="{{ url_for('index') }}">
+            <span class="brand-icon">✳</span>
+            AgriBridge
+        </a>
+
+        <nav>
+
+            {% if session.get('user_id') %}
+
+                <span class="welcome">
+                    {{ session.get('name') }} · {{ session.get('role')|title }}
+                </span>
+
+                <a href="{{ url_for('dashboard') }}">
+                    {{ tr('Dashboard') }}
+                </a>
+
+            {% endif %}
+
+            <!-- Language Selector: Available to Everyone -->
+            <div class="language-form">
+
+                <select
+                    onchange="window.location.href='{{ url_for('set_language', language='LANG') }}'.replace('LANG', this.value)"
+                    aria-label="Select language">
+
+                    <option value="en"
+                        {% if session.get('language', 'en') == 'en' %}selected{% endif %}>
+                        English
+                    </option>
+
+                    <option value="hi"
+                        {% if session.get('language', 'en') == 'hi' %}selected{% endif %}>
+                        हिन्दी
+                    </option>
+
+                </select>
+
+            </div>
+
+            {% if session.get('user_id') %}
+
+                <a href="{{ url_for('logout') }}">
+                    {{ tr('Log out') }}
+                </a>
+
+            {% else %}
+
+                <a href="{{ url_for('login') }}">
+                    {{ tr('Log in') }}
+                </a>
+
+                <a class="nav-cta" href="{{ url_for('register') }}">
+                    {{ tr('Create account') }}
+                </a>
+
+            {% endif %}
+
+        </nav>
+
+    </header>
+
+
+    <!-- Main Content -->
+    <main class="container">
+
+        {% with messages = get_flashed_messages(with_categories=true) %}
+
+            {% if messages %}
+
+                <div class="flashes">
+
+                    {% for category, message in messages %}
+
+                        <div class="flash {{ category }}">
+                            {{ tr(message) }}
+                        </div>
+
+                    {% endfor %}
+
+                </div>
+
+            {% endif %}
+
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+
+    </main>
+
+
+    <!-- Professional Footer -->
+    <footer class="site-footer">
+
+        <div class="footer-content">
+
+            <div class="footer-brand">
+
+                <a class="brand" href="{{ url_for('index') }}">
+                    <span class="brand-icon">✳</span>
+                    AgriBridge
+                </a>
+
+                <p>
+                    {{ tr('Connecting farmers, buyers and communities through a smarter agricultural marketplace.') }}
+                </p>
+
+            </div>
+
+
+            <div class="footer-links">
+
+                <h4>{{ tr('Quick Links') }}</h4>
+
+                <a href="{{ url_for('index') }}">
+                    {{ tr('Home') }}
+                </a>
+
+                <a href="{{ url_for('login') }}">
+                    {{ tr('Login') }}
+                </a>
+
+                <a href="{{ url_for('register') }}">
+                    {{ tr('Create Account') }}
+                </a>
+
+            </div>
+
+
+            <div class="footer-info">
+
+                <h4>{{ tr('Our Mission') }}</h4>
+
+                <p>
+                    {{ tr('Supporting local farmers and making fresh produce accessible to everyone.') }}
+                </p>
+
+            </div>
+
+        </div>
+
+
+        <div class="footer-bottom">
+
+            <p>
+                © <span id="copyright-year"></span> AgriBridge.
+                {{ tr('All Rights Reserved.') }}
+            </p>
+
+            <p>
+                {{ tr('Made with care for farmers and communities.') }}
+            </p>
+
+        </div>
+
+    </footer>
+
+
+    <script>
+        document.getElementById("copyright-year").textContent =
+            new Date().getFullYear();
+    </script>
+
+</body>
+</html>

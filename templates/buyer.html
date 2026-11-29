@@ -1,1 +1,224 @@
-{% extends 'base.html' %}{% block title %}Buyer dashboard | AgriBridge{% endblock %}{% block content %}<section class="dash-title"><div><span class="eyebrow">BUYER WORKSPACE · B{{ '%04d'|format(buyer.buyer_id) }}</span><h1>Find local produce</h1><p>Compare crop prices, local suppliers and delivery options.</p></div><span class="role-pill">🧺 Buyer</span></section><form class="search-panel" method="get"><div><label>Crop or farmer<input name="q" value="{{ q }}" placeholder="Search tomatoes, rice…"></label></div><div><label>Locality<input name="locality" value="{{ locality }}" placeholder="Search a locality"></label></div><button class="btn primary">Search crops</button><a class="btn secondary" href="{{ url_for('dashboard') }}">Clear</a></form><section class="section-heading"><div><span class="eyebrow">AVAILABLE NOW</span><h2>Supplier listings</h2></div><span class="muted">Sorted by price · Reference prices are demo data</span></section>{% if listings %}<section class="buyer-listings">{% for l in listings %}<article class="buyer-listing"><div class="crop-symbol small-symbol">{{ '🍅' if l.crop_name|lower=='tomato' else ('🍌' if l.crop_name|lower=='banana' else ('🧅' if l.crop_name|lower=='onion' else '🌾')) }}</div><div class="buyer-product"><div class="listing-meta"><span>{{ l.locality }}</span><span>Product P{{ '%04d'|format(l.product_id) }}</span></div><h3>{{ l.crop_name }}</h3><p>Farmer: <strong>{{ l.farmer_name }}</strong> · ID F{{ '%04d'|format(l.farmer_id) }}</p><p>⭐ {{ '%.1f'|format(l.rating) if l.rating else 'New' }} rating · {{ l.quantity }} {{ l.unit }} available</p>{% if l.reference_price is not none %}<p class="hint">Reference price for {{ locality or buyer.locality }}: ₹{{ '%.2f'|format(l.reference_price) }}/{{ l.unit }} (demo data)</p>{% endif %}<div class="price-line"><strong>₹{{ '%.2f'|format(l.price) }}/{{ l.unit }}</strong><span>{{ 'Farmer delivery available' if l.delivery_available else 'Pickup / vendor delivery' }}</span></div></div><form class="order-form" method="post" action="{{ url_for('place_order',product_id=l.product_id) }}"><label>Quantity ({{ l.unit }})<input type="number" name="quantity" min="0.1" max="{{ l.quantity }}" step="0.1" value="1" required></label><label>Fulfilment<select name="fulfilment_type" class="fulfilment-select"><option value="pickup">Pickup</option><option value="delivery">Delivery</option></select></label><label>Delivery vendor<select name="vendor_id"><option value="">Choose vendor for delivery</option>{% for v in vendors %}<option value="{{ v.vendor_id }}">{{ v.full_name }} · ₹{{ '%.2f'|format(v.delivery_fee) }} · {{ v.service_area }} · ⭐{{ '%.1f'|format(v.rating) }}</option>{% endfor %}</select></label><p class="hint">Delivery fees are added to the product total. Vendor selection is required for delivery.</p><button class="btn primary full">Place order →</button></form></article>{% endfor %}</section>{% else %}<div class="empty-state">🔎<strong>No matching produce</strong><span>Try another crop or locality, or check back later.</span></div>{% endif %}<section class="panel"><div class="panel-heading"><div><span class="eyebrow">YOUR PURCHASES</span><h2>Order history</h2></div></div>{% if orders %}<div class="orders-grid">{% for o in orders %}<article class="order-card"><div class="order-top"><strong>Order #{{ '%04d'|format(o.order_id) }}</strong><span class="status">{{ o.status }}</span></div><h3>{{ o.crop_name }}</h3><p>Farmer: {{ o.farmer_name }}</p><p>Quantity: {{ o.quantity }} · Price at order: ₹{{ '%.2f'|format(o.unit_price) }}</p><p>{{ o.fulfilment_type|title }}{% if o.delivery_fee %} · Delivery ₹{{ '%.2f'|format(o.delivery_fee) }}{% endif %}</p><p>Total: <strong>₹{{ '%.2f'|format(o.total_amount) }}</strong></p>{% if o.delivery_status %}<p>Delivery: {{ o.delivery_status }}</p>{% endif %}</article>{% endfor %}</div>{% else %}<div class="empty-state">🧺<strong>No orders yet</strong><span>Your orders will appear here.</span></div>{% endif %}</section>{% endblock %}
+
+{% extends 'base.html' %}
+
+{% block title %}{{ tr('Buyer') }} dashboard | AgriBridge{% endblock %}
+
+{% block content %}
+
+<section class="dash-title">
+    <div>
+        <span class="eyebrow">{{ tr('BUYER WORKSPACE') }} · B{{ '%04d'|format(buyer.buyer_id) }}</span>
+        <h1>{{ tr('Find local produce') }}</h1>
+        <p>{{ tr('Compare crop prices, local suppliers and delivery options.') }}</p>
+    </div>
+    <span class="role-pill">🧺 {{ tr('Buyer') }}</span>
+</section>
+
+<form class="search-panel" method="get">
+    <div>
+        <label>
+            {{ tr('Crop or farmer') }}
+            <input name="q" value="{{ q }}" placeholder="{{ tr('Search tomatoes, rice…') }}">
+        </label>
+    </div>
+
+    <div>
+        <label>
+            {{ tr('Locality') }}
+            <input name="locality" value="{{ locality }}" placeholder="{{ tr('Search a locality') }}">
+        </label>
+    </div>
+
+    <button class="btn primary">{{ tr('Search crops') }}</button>
+    <a class="btn secondary" href="{{ url_for('dashboard') }}">{{ tr('Clear') }}</a>
+</form>
+
+<section class="section-heading">
+    <div>
+        <span class="eyebrow">{{ tr('AVAILABLE NOW') }}</span>
+        <h2>{{ tr('Supplier listings') }}</h2>
+    </div>
+    <span class="muted">{{ tr('Sorted by price · Reference prices are demo data') }}</span>
+</section>
+
+{% if listings %}
+
+<section class="buyer-listings">
+
+    {% for l in listings %}
+
+    <article class="buyer-listing">
+
+        <div class="crop-symbol small-symbol">
+            {{ '🍅' if l.crop_name|lower=='tomato' else ('🍌' if l.crop_name|lower=='banana' else ('🧅' if l.crop_name|lower=='onion' else '🌾')) }}
+        </div>
+
+        <div class="buyer-product">
+
+            <div class="listing-meta">
+                <span>{{ l.locality }}</span>
+                <span>Product P{{ '%04d'|format(l.product_id) }}</span>
+            </div>
+
+            <h3>{{ l.crop_name }}</h3>
+
+            <p>
+                {{ tr('Farmer:') }}
+                <strong>{{ l.farmer_name }}</strong>
+                · ID F{{ '%04d'|format(l.farmer_id) }}
+            </p>
+
+            <p>
+                ⭐ {{ '%.1f'|format(l.rating) if l.rating else tr('New') }}
+                {{ tr('rating') }}
+                · {{ l.quantity }} {{ l.unit }} {{ tr('available') }}
+            </p>
+
+            {% if l.reference_price is not none %}
+            <p class="hint">
+                {{ tr('Reference price for') }} {{ locality or buyer.locality }}:
+                ₹{{ '%.2f'|format(l.reference_price) }}/{{ l.unit }}
+                ({{ tr('demo data') }})
+            </p>
+            {% endif %}
+
+            <div class="price-line">
+                <strong>₹{{ '%.2f'|format(l.price) }}/{{ l.unit }}</strong>
+
+                <span>
+                    {{ tr('Farmer delivery available') if l.delivery_available else tr('Pickup / vendor delivery') }}
+                </span>
+            </div>
+
+        </div>
+
+        <form class="order-form"
+              method="post"
+              action="{{ url_for('place_order',product_id=l.product_id) }}">
+
+            <label>
+                {{ tr('Quantity') }} ({{ l.unit }})
+                <input type="number"
+                       name="quantity"
+                       min="0.1"
+                       max="{{ l.quantity }}"
+                       step="0.1"
+                       value="1"
+                       required>
+            </label>
+
+            <label>
+                {{ tr('Fulfilment') }}
+                <select name="fulfilment_type" class="fulfilment-select">
+                    <option value="pickup">{{ tr('Pickup') }}</option>
+                    <option value="delivery">{{ tr('Delivery') }}</option>
+                </select>
+            </label>
+
+            <label>
+                {{ tr('Delivery vendor') }}
+                <select name="vendor_id">
+                    <option value="">{{ tr('Choose vendor for delivery') }}</option>
+
+                    {% for v in vendors %}
+                    <option value="{{ v.vendor_id }}">
+                        {{ v.full_name }} · ₹{{ '%.2f'|format(v.delivery_fee) }}
+                        · {{ v.service_area }} · ⭐{{ '%.1f'|format(v.rating) }}
+                    </option>
+                    {% endfor %}
+
+                </select>
+            </label>
+
+            <p class="hint">
+                {{ tr('Delivery fees are added to the product total. Vendor selection is required for delivery.') }}
+            </p>
+
+            <button class="btn primary full">
+                {{ tr('Place order →') }}
+            </button>
+
+        </form>
+
+    </article>
+
+    {% endfor %}
+
+</section>
+
+{% else %}
+
+<div class="empty-state">
+    🔎
+    <strong>{{ tr('No matching produce') }}</strong>
+    <span>{{ tr('Try another crop or locality, or check back later.') }}</span>
+</div>
+
+{% endif %}
+
+<section class="panel">
+
+    <div class="panel-heading">
+        <div>
+            <span class="eyebrow">{{ tr('YOUR PURCHASES') }}</span>
+            <h2>{{ tr('Order history') }}</h2>
+        </div>
+    </div>
+
+    {% if orders %}
+
+    <div class="orders-grid">
+
+        {% for o in orders %}
+
+        <article class="order-card">
+
+            <div class="order-top">
+                <strong>{{ tr('Order') }} #{{ '%04d'|format(o.order_id) }}</strong>
+                <span class="status">{{ tr(o.status) }}</span>
+            </div>
+
+            <h3>{{ o.crop_name }}</h3>
+
+            <p>{{ tr('Farmer:') }} {{ o.farmer_name }}</p>
+
+            <p>
+                {{ tr('Quantity') }}: {{ o.quantity }}
+                · {{ tr('Price at order:') }} ₹{{ '%.2f'|format(o.unit_price) }}
+            </p>
+
+            <p>
+                {{ tr(o.fulfilment_type|title) }}
+                {% if o.delivery_fee %}
+                · {{ tr('Delivery') }} ₹{{ '%.2f'|format(o.delivery_fee) }}
+                {% endif %}
+            </p>
+
+            <p>
+                {{ tr('Total:') }}
+                <strong>₹{{ '%.2f'|format(o.total_amount) }}</strong>
+            </p>
+
+            {% if o.delivery_status %}
+            <p>{{ tr('Delivery') }}: {{ tr(o.delivery_status) }}</p>
+            {% endif %}
+
+        </article>
+
+        {% endfor %}
+
+    </div>
+
+    {% else %}
+
+    <div class="empty-state">
+        🧺
+        <strong>{{ tr('No orders yet') }}</strong>
+        <span>{{ tr('Your orders will appear here.') }}</span>
+    </div>
+
+    {% endif %}
+
+</section>
+
+{% endblock %}

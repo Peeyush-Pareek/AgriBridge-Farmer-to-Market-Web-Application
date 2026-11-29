@@ -1,5 +1,145 @@
-{% extends 'base.html' %}{% block title %}AgriBridge | Local farm marketplace{% endblock %}{% block content %}
-<section class="hero"><div class="hero-copy"><span class="eyebrow">FARM TO COMMUNITY</span><h1>Fresh produce.<br><em>Fairer connections.</em></h1><p>A simple marketplace connecting farmers, buyers and local delivery vendors—with clear prices and traceable orders.</p><div class="hero-actions"><a class="btn primary" href="{{ url_for('register') }}">Get started →</a><a class="btn secondary" href="{{ url_for('login') }}">Log in</a></div><div class="mini-points"><span>✓ Unique product IDs</span><span>✓ Pickup or delivery</span><span>✓ Local price references</span></div></div><div class="hero-art"><div class="sun"></div><div class="produce-card"><div class="produce-emoji">🥬 🍅 🥕</div><strong>Local produce marketplace</strong><span>Farmers · Buyers · Vendors</span><div class="art-stats"><div><b>01</b><small>Browse crops</small></div><div><b>02</b><small>Compare prices</small></div><div><b>03</b><small>Choose delivery</small></div></div></div><div class="leaf leaf-one">✦</div><div class="leaf leaf-two">✦</div></div></section>
-<section class="section-heading"><div><span class="eyebrow">HOW IT WORKS</span><h2>One platform, three roles</h2></div><p>Each account gets its own dashboard and permissions.</p></section><section class="role-grid"><article class="role-card"><div class="role-icon farmer-icon">🌱</div><h3>Farmer</h3><p>List crops, set quantity and price, manage buyer orders and choose delivery availability.</p></article><article class="role-card"><div class="role-icon buyer-icon">🧺</div><h3>Buyer</h3><p>Search by crop or locality, compare prices and ratings, and choose pickup or delivery.</p></article><article class="role-card"><div class="role-icon vendor-icon">🚚</div><h3>Delivery vendor</h3><p>Set service area, fee and capacity, then manage assigned deliveries.</p></article></section>
-{% if listings %}<section class="section-heading"><div><span class="eyebrow">SAMPLE LISTINGS</span><h2>Explore local produce</h2></div><a href="{{ url_for('register') }}">Join to order →</a></section><section class="listing-grid">{% for item in listings %}<article class="listing-card"><div class="crop-symbol">{% if item.crop_name|lower == 'tomato' %}🍅{% elif item.crop_name|lower == 'banana' %}🍌{% elif item.crop_name|lower == 'rice' %}🌾{% elif item.crop_name|lower == 'onion' %}🧅{% else %}🥬{% endif %}</div><div class="listing-meta"><span>{{ item.locality }}</span><span>ID: P{{ '%04d'|format(item.product_id) }}</span></div><h3>{{ item.crop_name }}</h3><p>By {{ item.farmer_name }}</p><div class="price-line"><strong>₹{{ '%.2f'|format(item.price) }}/{{ item.unit }}</strong><span>{{ item.quantity|int if item.quantity == item.quantity|int else item.quantity }} {{ item.unit }} available</span></div></article>{% endfor %}</section>{% endif %}
+
+{% extends 'base.html' %}
+
+{% block title %}{{ tr('AgriBridge | Local farm marketplace') }}{% endblock %}
+
+{% block content %}
+
+<section class="hero">
+    <div class="hero-copy">
+        <span class="eyebrow">{{ tr('FARM TO COMMUNITY') }}</span>
+
+        <h1>
+            {{ tr('Fresh produce.') }}<br>
+            <em>{{ tr('Fairer connections.') }}</em>
+        </h1>
+
+        <p>{{ tr('A simple marketplace connecting farmers, buyers and local delivery vendors—with clear prices and traceable orders.') }}</p>
+
+        <div class="hero-actions">
+            <a class="btn primary" href="{{ url_for('register') }}">{{ tr('Get started →') }}</a>
+            <a class="btn secondary" href="{{ url_for('login') }}">{{ tr('Log in') }}</a>
+        </div>
+
+        <div class="mini-points">
+            <span>✓ {{ tr('Unique product IDs') }}</span>
+            <span>✓ {{ tr('Pickup or delivery') }}</span>
+            <span>✓ {{ tr('Local price references') }}</span>
+        </div>
+    </div>
+
+    <div class="hero-art">
+        <div class="sun"></div>
+
+        <div class="produce-card">
+            <div class="produce-emoji">🥬 🍅 🥕</div>
+            <strong>{{ tr('Local produce marketplace') }}</strong>
+            <span>{{ tr('Farmers · Buyers · Vendors') }}</span>
+
+            <div class="art-stats">
+                <div>
+                    <b>01</b>
+                    <small>{{ tr('Browse crops') }}</small>
+                </div>
+                <div>
+                    <b>02</b>
+                    <small>{{ tr('Compare prices') }}</small>
+                </div>
+                <div>
+                    <b>03</b>
+                    <small>{{ tr('Choose delivery') }}</small>
+                </div>
+            </div>
+        </div>
+
+        <div class="leaf leaf-one">✦</div>
+        <div class="leaf leaf-two">✦</div>
+    </div>
+</section>
+
+<section class="section-heading">
+    <div>
+        <span class="eyebrow">{{ tr('HOW IT WORKS') }}</span>
+        <h2>{{ tr('One platform, three roles') }}</h2>
+    </div>
+    <p>{{ tr('Each account gets its own dashboard and permissions.') }}</p>
+</section>
+
+<section class="role-grid">
+
+    <article class="role-card">
+        <div class="role-icon farmer-icon">🌱</div>
+        <h3>{{ tr('Farmer') }}</h3>
+        <p>{{ tr('List crops, set quantity and price, manage buyer orders and choose delivery availability.') }}</p>
+    </article>
+
+    <article class="role-card">
+        <div class="role-icon buyer-icon">🧺</div>
+        <h3>{{ tr('Buyer') }}</h3>
+        <p>{{ tr('Search by crop or locality, compare prices and ratings, and choose pickup or delivery.') }}</p>
+    </article>
+
+    <article class="role-card">
+        <div class="role-icon vendor-icon">🚚</div>
+        <h3>{{ tr('Delivery vendor') }}</h3>
+        <p>{{ tr('Set service area, fee and capacity, then manage assigned deliveries.') }}</p>
+    </article>
+
+</section>
+
+{% if listings %}
+
+<section class="section-heading">
+    <div>
+        <span class="eyebrow">{{ tr('SAMPLE LISTINGS') }}</span>
+        <h2>{{ tr('Explore local produce') }}</h2>
+    </div>
+    <a href="{{ url_for('register') }}">{{ tr('Join to order →') }}</a>
+</section>
+
+<section class="listing-grid">
+
+    {% for item in listings %}
+
+    <article class="listing-card">
+
+        <div class="crop-symbol">
+            {% if item.crop_name|lower == 'tomato' %}
+                🍅
+            {% elif item.crop_name|lower == 'banana' %}
+                🍌
+            {% elif item.crop_name|lower == 'rice' %}
+                🌾
+            {% elif item.crop_name|lower == 'onion' %}
+                🧅
+            {% else %}
+                🥬
+            {% endif %}
+        </div>
+
+        <div class="listing-meta">
+            <span>{{ item.locality }}</span>
+            <span>ID: P{{ '%04d'|format(item.product_id) }}</span>
+        </div>
+
+        <h3>{{ item.crop_name }}</h3>
+
+        <p>{{ tr('By') }} {{ item.farmer_name }}</p>
+
+        <div class="price-line">
+            <strong>₹{{ '%.2f'|format(item.price) }}/{{ item.unit }}</strong>
+            <span>
+                {{ item.quantity|int if item.quantity == item.quantity|int else item.quantity }}
+                {{ item.unit }} {{ tr('available') }}
+            </span>
+        </div>
+
+    </article>
+
+    {% endfor %}
+
+</section>
+
+{% endif %}
+
 {% endblock %}
