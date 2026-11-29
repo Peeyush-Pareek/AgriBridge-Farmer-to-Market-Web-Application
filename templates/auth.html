@@ -1,1 +1,138 @@
-{% extends 'base.html' %}{% block title %}{{ 'Create account' if mode=='register' else 'Log in' }} | AgriBridge{% endblock %}{% block content %}<section class="auth-wrap"><div class="auth-aside"><span class="eyebrow">WELCOME TO AGRIBRIDGE</span><h1>{{ 'Build your marketplace account.' if mode=='register' else 'Good to see you again.' }}</h1><p>{{ 'Choose your role so we can set up the right dashboard for you.' if mode=='register' else 'Select the same account type you used during registration.' }}</p><div class="auth-note"><span>🔐</span><div><strong>Role-based access</strong><p>Farmer, buyer and vendor accounts see different tools.</p></div></div></div><form class="form-card" method="post"><h2>{{ 'Create account' if mode=='register' else 'Log in' }}</h2><p class="muted">{{ 'Fields marked with * are required.' if mode=='register' else 'Enter your account details below.' }}</p>{% if mode=='register' %}<label>Full name *<input name="full_name" required autocomplete="name" placeholder="Your full name"></label><label>Email address *<input type="email" name="email" required autocomplete="email" placeholder="you@example.com"></label><label>Password *<input type="password" name="password" required minlength="8" autocomplete="new-password" placeholder="At least 8 characters"></label><label>Phone (optional)<input name="phone" autocomplete="tel" placeholder="Phone number"></label>{% else %}<label>Email address *<input type="email" name="email" required autocomplete="email" placeholder="you@example.com"></label><label>Password *<input type="password" name="password" required autocomplete="current-password" placeholder="Your password"></label>{% endif %}<label>Account type *<select name="role" required><option value="">Choose your role</option><option value="farmer">Farmer</option><option value="buyer">Buyer</option><option value="vendor">Delivery vendor</option></select></label>{% if mode=='register' %}<label>{{ 'Locality / service area' }} *<input name="locality" required placeholder="e.g. Ponda, Goa"></label><div class="two-fields"><label>Delivery fee (₹){% if true %}<input type="number" min="0" step="0.01" name="delivery_fee" value="30">{% endif %}</label><label>Capacity (kg)<input type="number" min="0.1" step="0.1" name="capacity_kg" value="100"></label></div><p class="hint">Delivery fee and capacity are used for vendor accounts; ignored for other roles.</p>{% endif %}<button class="btn primary full" type="submit">{{ 'Create account' if mode=='register' else 'Log in to dashboard' }} →</button><p class="form-switch">{% if mode=='register' %}Already registered? <a href="{{ url_for('login') }}">Log in</a>{% else %}New to AgriBridge? <a href="{{ url_for('register') }}">Create an account</a>{% endif %}</p></form></section>{% endblock %}
+
+{% extends 'base.html' %}
+
+{% block title %}
+{{ tr('Create account') if mode=='register' else tr('Log in') }} | AgriBridge
+{% endblock %}
+
+{% block content %}
+
+<section class="auth-wrap">
+
+    <div class="auth-aside">
+        <span class="eyebrow">{{ tr('WELCOME TO AGRIBRIDGE') }}</span>
+
+        <h1>
+            {{ tr('Build your marketplace account.') if mode=='register' else tr('Good to see you again.') }}
+        </h1>
+
+        <p>
+            {{ tr('Choose your role so we can set up the right dashboard for you.') if mode=='register' else tr('Select the same account type you used during registration.') }}
+        </p>
+
+        <div class="auth-note">
+            <span>🔐</span>
+            <div>
+                <strong>{{ tr('Role-based access') }}</strong>
+                <p>{{ tr('Farmer, buyer and vendor accounts see different tools.') }}</p>
+            </div>
+        </div>
+    </div>
+
+    <form class="form-card" method="post">
+
+        <h2>{{ tr('Create account') if mode=='register' else tr('Log in') }}</h2>
+
+        <p class="muted">
+            {{ tr('Fields marked with * are required.') if mode=='register' else tr('Enter your account details below.') }}
+        </p>
+
+        {% if mode=='register' %}
+
+        <label>
+            {{ tr('Full name *') }}
+            <input name="full_name" required autocomplete="name" placeholder="{{ tr('Your full name') }}">
+        </label>
+
+        <label>
+            {{ tr('Email address *') }}
+            <input type="email" name="email" required autocomplete="email" placeholder="you@example.com">
+        </label>
+
+        <label>
+            {{ tr('Password *') }}
+            <input type="password" name="password" required minlength="8" autocomplete="new-password" placeholder="{{ tr('At least 8 characters') }}">
+        </label>
+
+        <label>
+            {{ tr('Phone (optional)') }}
+            <input name="phone" autocomplete="tel" placeholder="{{ tr('Phone number') }}">
+        </label>
+
+        {% else %}
+
+        <label>
+            {{ tr('Email address *') }}
+            <input type="email" name="email" required autocomplete="email" placeholder="you@example.com">
+        </label>
+
+        <label>
+            {{ tr('Password *') }}
+            <input type="password" name="password" required autocomplete="current-password" placeholder="{{ tr('Your password') }}">
+        </label>
+        <p class="form-switch">
+            <a href="{{ url_for('forgot_password') }}">
+            {{ tr('Forgot Password?') }}
+            </a>
+        </p>
+
+        {% endif %}
+
+        <label>
+            {{ tr('Account type *') }}
+            <select name="role" required>
+                <option value="">{{ tr('Choose your role') }}</option>
+                <option value="farmer">{{ tr('Farmer') }}</option>
+                <option value="buyer">{{ tr('Buyer') }}</option>
+                <option value="vendor">{{ tr('Delivery vendor') }}</option>
+            </select>
+        </label>
+
+        {% if mode=='register' %}
+
+        <label>
+            {{ tr('Locality / service area') }} *
+            <input name="locality" required placeholder="{{ tr('e.g. Ponda, Goa') }}">
+        </label>
+
+        <div class="two-fields">
+
+            <label>
+                {{ tr('Delivery fee (₹)') }}
+                <input type="number" min="0" step="0.01" name="delivery_fee" value="30">
+            </label>
+
+            <label>
+                {{ tr('Capacity (kg)') }}
+                <input type="number" min="0.1" step="0.1" name="capacity_kg" value="100">
+            </label>
+
+        </div>
+
+        <p class="hint">
+            {{ tr('Delivery fee and capacity are used for vendor accounts; ignored for other roles.') }}
+        </p>
+
+        {% endif %}
+
+        <button class="btn primary full" type="submit">
+            {{ tr('Create account') if mode=='register' else tr('Log in to dashboard') }} →
+        </button>
+
+        <p class="form-switch">
+
+            {% if mode=='register' %}
+                {{ tr('Already registered?') }}
+                <a href="{{ url_for('login') }}">{{ tr('Log in') }}</a>
+            {% else %}
+                {{ tr('New to AgriBridge?') }}
+                <a href="{{ url_for('register') }}">{{ tr('Create an account') }}</a>
+            {% endif %}
+
+        </p>
+
+    </form>
+
+</section>
+
+{% endblock %}

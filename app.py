@@ -2,7 +2,9 @@ from flask import Flask, render_template, request, redirect, url_for, flash, ses
 from werkzeug.security import generate_password_hash, check_password_hash
 from functools import wraps
 from pathlib import Path
-import math, os
+import math, os, secrets, hashlib, smtplib
+from datetime import datetime, timedelta, timezone
+from email.message import EmailMessage
 from dotenv import load_dotenv
 import psycopg
 from psycopg.rows import dict_row
@@ -12,6 +14,293 @@ from psycopg.errors import IntegrityError
 load_dotenv()
 
 app = Flask(__name__)
+
+TRANSLATIONS = {
+    'hi': {
+        'Dashboard': 'डैशबोर्ड',
+        'Log in': 'लॉग इन',
+        'Log out': 'लॉग आउट',
+        'Create account': 'खाता बनाएं',
+        'Home': 'होम',
+        'English': 'अंग्रेज़ी',
+        'Hindi': 'हिन्दी',
+        'Our Mission': 'हमारा उद्देश्य',
+        'Quick Links': 'त्वरित लिंक',
+        'Find local produce': 'स्थानीय उपज खोजें',
+        'Search crops': 'फसलें खोजें',
+        'Supplier listings': 'आपूर्तिकर्ताओं की सूची',
+        'Order history': 'ऑर्डर इतिहास',
+        'Place order': 'ऑर्डर करें',
+        'Farmer': 'किसान',
+        'Buyer': 'खरीदार',
+        'Vendor': 'विक्रेता',
+        'Available now': 'अभी उपलब्ध',
+        'Quantity': 'मात्रा',
+        'Price': 'कीमत',
+        'Locality': 'स्थान',
+        'Connecting farmers, buyers and communities through a smarter agricultural marketplace.':
+            'एक बेहतर कृषि बाज़ार के माध्यम से किसानों, खरीदारों और समुदायों को जोड़ना।',
+        'BUYER WORKSPACE': 'खरीदार कार्यक्षेत्र',
+        'Find local produce': 'स्थानीय उपज खोजें',
+        'Compare crop prices, local suppliers and delivery options.': 'फसलों की कीमतों, स्थानीय आपूर्तिकर्ताओं और डिलीवरी विकल्पों की तुलना करें।',
+        'Buyer': 'खरीदार',
+        'Crop or farmer': 'फसल या किसान',
+        'Search tomatoes, rice…': 'टमाटर, चावल खोजें…',
+        'Locality': 'स्थान',
+        'Search a locality': 'स्थान खोजें',
+        'Search crops': 'फसलें खोजें',
+        'Clear': 'हटाएं',
+        'AVAILABLE NOW': 'अभी उपलब्ध',
+        'Supplier listings': 'आपूर्तिकर्ताओं की सूची',
+        'Sorted by price · Reference prices are demo data': 'कीमत के अनुसार क्रमबद्ध · संदर्भ कीमतें डेमो डेटा हैं',
+        'Farmer:': 'किसान:',
+        'New': 'नया',
+        'rating': 'रेटिंग',
+        'available': 'उपलब्ध',
+        'Reference price for': 'के लिए संदर्भ कीमत',
+        'demo data': 'डेमो डेटा',
+        'Farmer delivery available': 'किसान द्वारा डिलीवरी उपलब्ध',
+        'Pickup / vendor delivery': 'स्वयं लें / विक्रेता द्वारा डिलीवरी',
+        'Quantity': 'मात्रा',
+        'Fulfilment': 'ऑर्डर प्राप्त करने का तरीका',
+        'Pickup': 'स्वयं लें',
+        'Delivery': 'डिलीवरी',
+        'Delivery vendor': 'डिलीवरी विक्रेता',
+        'Choose vendor for delivery': 'डिलीवरी के लिए विक्रेता चुनें',
+        'Delivery fees are added to the product total. Vendor selection is required for delivery.': 'डिलीवरी शुल्क उत्पाद की कुल कीमत में जोड़ा जाएगा। डिलीवरी के लिए विक्रेता चुनना आवश्यक है।',
+        'Place order →': 'ऑर्डर करें →',
+        'No matching produce': 'कोई मेल खाती उपज नहीं मिली',
+        'Try another crop or locality, or check back later.': 'दूसरी फसल या स्थान खोजें, या बाद में फिर से प्रयास करें।',
+        'YOUR PURCHASES': 'आपकी खरीदारी',
+        'Order history': 'ऑर्डर इतिहास',
+        'Order': 'ऑर्डर',
+        'Price at order:': 'ऑर्डर के समय कीमत:',
+        'Total:': 'कुल:',
+        'No orders yet': 'अभी तक कोई ऑर्डर नहीं',
+        'Your orders will appear here.': 'आपके ऑर्डर यहां दिखाई देंगे।',
+        'Requested': 'अनुरोधित',
+        'Confirmed': 'पुष्टि की गई',
+        'Rejected': 'अस्वीकृत',
+        'Completed': 'पूरा हुआ',
+        'Searching': 'खोज जारी है',
+        'Assigned': 'सौंपा गया',
+        'Picked Up': 'उठा लिया गया',
+        'Out for Delivery': 'डिलीवरी के लिए रवाना',
+        'Delivered': 'डिलीवर किया गया',
+        'Cancelled': 'रद्द किया गया',
+        'FARMER WORKSPACE': 'किसान कार्यक्षेत्र',
+        'Your farm dashboard': 'आपका किसान डैशबोर्ड',
+        'Manage listings and respond to buyer requests from one place.': 'एक ही जगह से अपने उत्पादों की सूची और खरीदारों के अनुरोध प्रबंधित करें।',
+        'Farmer': 'किसान',
+        'Your products': 'आपके उत्पाद',
+        'Buyer requests': 'खरीदारों के अनुरोध',
+        'Your locality': 'आपका स्थान',
+        'ADD PRODUCE': 'उपज जोड़ें',
+        'Create a listing': 'नई सूची बनाएं',
+        'Crop name *': 'फसल का नाम *',
+        'Quantity *': 'मात्रा *',
+        'Unit': 'इकाई',
+        'Price per unit (₹) *': 'प्रति इकाई कीमत (₹) *',
+        'Pickup locality *': 'उत्पाद लेने का स्थान *',
+        'Available date': 'उपलब्धता की तारीख',
+        'I can deliver this produce myself': 'मैं इस उपज की डिलीवरी स्वयं कर सकता/सकती हूं',
+        '＋ Add product': '＋ उत्पाद जोड़ें',
+        'Each listing receives its own unique product ID.': 'हर उत्पाद को एक अलग और विशिष्ट आईडी मिलेगी।',
+        'YOUR INVENTORY': 'आपका स्टॉक',
+        'Listed products': 'सूचीबद्ध उत्पाद',
+        'left': 'शेष',
+        'No listings yet': 'अभी तक कोई उत्पाद सूचीबद्ध नहीं है',
+        'Add your first crop using the form.': 'फॉर्म का उपयोग करके अपनी पहली फसल जोड़ें।',
+        'ORDER MANAGEMENT': 'ऑर्डर प्रबंधन',
+        'Buyer requests': 'खरीदारों के अनुरोध',
+        'per unit': 'प्रति इकाई',
+        'Buyer:': 'खरीदार:',
+        'Fulfilment:': 'ऑर्डर प्राप्त करने का तरीका:',
+        'Accept': 'स्वीकार करें',
+        'Reject': 'अस्वीकार करें',
+        'No buyer requests yet': 'अभी तक कोई खरीदार अनुरोध नहीं है',
+        'New orders will appear here with buyer and product IDs.': 'नए ऑर्डर यहां खरीदार और उत्पाद आईडी के साथ दिखाई देंगे।',
+        'Requested': 'अनुरोधित',
+        'Confirmed': 'पुष्टि की गई',
+        'Rejected': 'अस्वीकृत',
+        'Completed': 'पूरा हुआ',
+        'DELIVERY WORKSPACE': 'डिलीवरी कार्यक्षेत्र',
+        'Your delivery dashboard': 'आपका डिलीवरी डैशबोर्ड',
+        'Manage your service area, delivery charge and assigned orders.': 'अपने सेवा क्षेत्र, डिलीवरी शुल्क और सौंपे गए ऑर्डर प्रबंधित करें।',
+        'Vendor': 'विक्रेता',
+        'DELIVERY SETTINGS': 'डिलीवरी सेटिंग्स',
+        'Your service details': 'आपकी सेवा का विवरण',
+        'Service area': 'सेवा क्षेत्र',
+        'Delivery fee (₹)': 'डिलीवरी शुल्क (₹)',
+        'Capacity (kg)': 'क्षमता (किलोग्राम)',
+        'Available for new deliveries': 'नई डिलीवरी के लिए उपलब्ध',
+        'Save delivery settings': 'डिलीवरी सेटिंग्स सहेजें',
+        'ASSIGNMENTS': 'सौंपे गए कार्य',
+        'Your deliveries': 'आपकी डिलीवरी',
+        'Delivery': 'डिलीवरी',
+        'Order': 'ऑर्डर',
+        'Produce order': 'उपज का ऑर्डर',
+        'Buyer:': 'खरीदार:',
+        'Delivery fee:': 'डिलीवरी शुल्क:',
+        'Picked Up': 'उठा लिया गया',
+        'Out for Delivery': 'डिलीवरी के लिए रवाना',
+        'Delivered': 'डिलीवर किया गया',
+        'Cancelled': 'रद्द किया गया',
+        'Update status': 'स्थिति अपडेट करें',
+        'No assigned deliveries': 'अभी कोई डिलीवरी नहीं सौंपी गई है',
+        'Delivery orders assigned to you will appear here.': 'आपको सौंपे गए डिलीवरी ऑर्डर यहां दिखाई देंगे।',
+        'MARKETPLACE': 'मार्केटप्लेस',
+        'Vendor comparison': 'विक्रेताओं की तुलना',
+        'Buyers can compare active vendors by fee and rating. This table uses the service details vendors have registered.': 'खरीदार सक्रिय विक्रेताओं की तुलना शुल्क और रेटिंग के आधार पर कर सकते हैं। यह तालिका विक्रेताओं द्वारा पंजीकृत सेवा विवरण दिखाती है।',
+        'Capacity': 'क्षमता',
+        'Searching': 'खोज जारी है',
+        'Assigned': 'सौंपा गया',
+        'Requested': 'अनुरोधित',
+        'Confirmed': 'पुष्टि की गई',
+        'Rejected': 'अस्वीकृत',
+        'Completed': 'पूरा हुआ',
+
+# Homepage translations
+
+        'AgriBridge | Local farm marketplace': 'AgriBridge | स्थानीय कृषि बाज़ार',
+        'FARM TO COMMUNITY': 'खेत से समुदाय तक',
+        'Fresh produce.': 'ताज़ी उपज।',
+        'Fairer connections.': 'बेहतर और उचित संबंध।',
+        'A simple marketplace connecting farmers, buyers and local delivery vendors—with clear prices and traceable orders.': 'किसानों, खरीदारों और स्थानीय डिलीवरी विक्रेताओं को जोड़ने वाला एक सरल बाज़ार — पारदर्शी कीमतों और ऑर्डर की जानकारी के साथ।',
+        'Get started →': 'शुरू करें →',
+        'Log in': 'लॉग इन करें',
+        'Unique product IDs': 'विशिष्ट उत्पाद आईडी',
+        'Pickup or delivery': 'स्वयं लें या डिलीवरी पाएं',
+        'Local price references': 'स्थानीय कीमतों की जानकारी',
+        'Local produce marketplace': 'स्थानीय उपज का बाज़ार',
+        'Farmers · Buyers · Vendors': 'किसान · खरीदार · विक्रेता',
+        'Browse crops': 'फसलें देखें',
+        'Compare prices': 'कीमतों की तुलना करें',
+        'Choose delivery': 'डिलीवरी चुनें',
+        'HOW IT WORKS': 'यह कैसे काम करता है',
+        'One platform, three roles': 'एक प्लेटफॉर्म, तीन भूमिकाएं',
+        'Each account gets its own dashboard and permissions.': 'हर खाते को अपना अलग डैशबोर्ड और अनुमतियां मिलती हैं।',
+        'Farmer': 'किसान',
+        'List crops, set quantity and price, manage buyer orders and choose delivery availability.': 'फसलों की सूची बनाएं, मात्रा और कीमत तय करें, खरीदारों के ऑर्डर प्रबंधित करें और डिलीवरी की उपलब्धता चुनें।',
+        'Buyer': 'खरीदार',
+        'Search by crop or locality, compare prices and ratings, and choose pickup or delivery.': 'फसल या स्थान के अनुसार खोजें, कीमतों और रेटिंग की तुलना करें और स्वयं लेने या डिलीवरी का विकल्प चुनें।',
+        'Delivery vendor': 'डिलीवरी विक्रेता',
+        'Set service area, fee and capacity, then manage assigned deliveries.': 'सेवा क्षेत्र, शुल्क और क्षमता निर्धारित करें और सौंपी गई डिलीवरी प्रबंधित करें।',
+        'SAMPLE LISTINGS': 'उदाहरण उत्पाद सूची',
+        'Explore local produce': 'स्थानीय उपज देखें',
+        'Join to order →': 'ऑर्डर करने के लिए जुड़ें →',
+        'By': 'किसान:',
+        'available': 'उपलब्ध',
+
+        'Create account': 'खाता बनाएं',
+        'Log in': 'लॉग इन करें',
+        'WELCOME TO AGRIBRIDGE': 'एग्रीब्रिज में आपका स्वागत है',
+        'Build your marketplace account.': 'अपना मार्केटप्लेस खाता बनाएं।',
+        'Good to see you again.': 'आपको फिर से देखकर अच्छा लगा।',
+        'Choose your role so we can set up the right dashboard for you.': 'अपनी भूमिका चुनें ताकि हम आपके लिए सही डैशबोर्ड तैयार कर सकें।',
+        'Select the same account type you used during registration.': 'वही खाता प्रकार चुनें जिसका उपयोग आपने पंजीकरण के समय किया था।',
+        'Role-based access': 'भूमिका के अनुसार पहुंच',
+        'Farmer, buyer and vendor accounts see different tools.': 'किसान, खरीदार और विक्रेता खातों में अलग-अलग सुविधाएं उपलब्ध हैं।',
+        'Fields marked with * are required.': '* से चिह्नित फ़ील्ड भरना अनिवार्य है।',
+        'Enter your account details below.': 'नीचे अपने खाते का विवरण दर्ज करें।',
+        'Full name *': 'पूरा नाम *',
+        'Your full name': 'अपना पूरा नाम',
+        'Email address *': 'ईमेल पता *',
+        'Password *': 'पासवर्ड *',
+        'At least 8 characters': 'कम से कम 8 अक्षर',
+        'Phone (optional)': 'फोन नंबर (वैकल्पिक)',
+        'Phone number': 'फोन नंबर',
+        'Account type *': 'खाते का प्रकार *',
+        'Choose your role': 'अपनी भूमिका चुनें',
+        'Locality / service area': 'स्थान / सेवा क्षेत्र',
+        'e.g. Ponda, Goa': 'उदाहरण: पोंडा, गोवा',
+        'Delivery fee (₹)': 'डिलीवरी शुल्क (₹)',
+        'Capacity (kg)': 'क्षमता (किलोग्राम)',
+        'Delivery fee and capacity are used for vendor accounts; ignored for other roles.': 'डिलीवरी शुल्क और क्षमता का उपयोग विक्रेता खातों के लिए किया जाता है; अन्य भूमिकाओं के लिए इन्हें अनदेखा किया जाता है।',
+        'Log in to dashboard': 'डैशबोर्ड में लॉग इन करें',
+        'Already registered?': 'पहले से पंजीकृत हैं?',
+        'New to AgriBridge?': 'एग्रीब्रिज पर नए हैं?',
+        'Create an account': 'खाता बनाएं',
+
+        'Connecting farmers, buyers and communities through a smarter agricultural marketplace.': 'एक बेहतर कृषि बाज़ार के माध्यम से किसानों, खरीदारों और समुदायों को जोड़ना।',
+
+        'Home': 'होम',
+        'Login': 'लॉग इन',
+        'Create Account': 'खाता बनाएं',
+        'All Rights Reserved.': 'सर्वाधिकार सुरक्षित।',
+        'Supporting local farmers and making fresh produce accessible to everyone.': 'स्थानीय किसानों को समर्थन देना और सभी तक ताज़ी उपज पहुंचाना।',
+        'Made with care for farmers and communities.': 'किसानों और समुदायों के लिए प्रेमपूर्वक बनाया गया।',
+                # Flash message translations
+        'Please log in to continue.': 'जारी रखने के लिए कृपया लॉग इन करें।',
+        'That page is not available for your account type.': 'यह पेज आपके खाते के प्रकार के लिए उपलब्ध नहीं है।',
+        'Complete all required fields. Password must contain at least 8 characters.': 'कृपया सभी आवश्यक फ़ील्ड भरें। पासवर्ड में कम से कम 8 अक्षर होने चाहिए।',
+        'Registration successful. Please log in.': 'पंजीकरण सफल रहा। कृपया लॉग इन करें।',
+        'That email is already registered.': 'यह ईमेल पहले से पंजीकृत है।',
+        'Please enter valid details.': 'कृपया सही जानकारी दर्ज करें।',
+        'Enter a valid delivery fee and capacity.': 'कृपया सही डिलीवरी शुल्क और क्षमता दर्ज करें।',
+        'Email, password or account type is incorrect.': 'ईमेल, पासवर्ड या खाते का प्रकार गलत है।',
+        'You have been logged out.': 'आप सफलतापूर्वक लॉग आउट हो गए हैं।',
+        'Product listing added successfully.': 'उत्पाद सफलतापूर्वक सूचीबद्ध किया गया।',
+        'Enter a crop, positive quantity, valid price and locality.': 'फसल, सही मात्रा, वैध कीमत और स्थान दर्ज करें।',
+        'Choose a delivery vendor.': 'कृपया डिलीवरी विक्रेता चुनें।',
+        'Selected vendor is unavailable or does not have enough capacity.': 'चुना गया विक्रेता उपलब्ध नहीं है या उसके पास पर्याप्त क्षमता नहीं है।',
+        'Please check quantity and delivery selection.': 'कृपया मात्रा और डिलीवरी विकल्प जांचें।',
+        'Invalid order status.': 'ऑर्डर की स्थिति अमान्य है।',
+        'Order not found for your products.': 'आपके उत्पादों के लिए ऑर्डर नहीं मिला।',
+        'Delivery preferences updated.': 'डिलीवरी प्राथमिकताएं अपडेट की गईं।',
+        'Enter a valid fee and positive capacity.': 'कृपया वैध शुल्क और सकारात्मक क्षमता दर्ज करें।',
+        'Invalid delivery status.': 'डिलीवरी की स्थिति अमान्य है।',
+        'Delivery status updated.': 'डिलीवरी की स्थिति अपडेट की गई।',
+        'Delivery assignment not found.': 'डिलीवरी असाइनमेंट नहीं मिला।',
+
+
+
+    }
+}
+
+
+def translate(text):
+    language = session.get('language', 'en')
+
+    if language != 'hi':
+        return text
+
+    translations = TRANSLATIONS['hi']
+
+    # Translate normal messages
+    if text in translations:
+        return translations[text]
+
+    # Translate dynamic order placement messages
+    if text.startswith('Order #') and ' placed. Total including delivery: ₹' in text:
+        order_part, total_part = text.split(
+            ' placed. Total including delivery: ₹', 1
+        )
+
+        return (
+            f'{order_part.replace("Order", "ऑर्डर")} सफलतापूर्वक किया गया। '
+            f'डिलीवरी सहित कुल राशि: ₹{total_part}'
+        )
+
+    # Translate dynamic order status messages
+    if text.startswith('Order #') and ' updated to ' in text:
+        order_part, status = text.split(' updated to ', 1)
+
+        translated_status = translations.get(status, status)
+
+        return (
+            f'{order_part.replace("Order", "ऑर्डर")} की स्थिति '
+            f'{translated_status} कर दी गई है।'
+        )
+
+    return text
+
+
+@app.context_processor
+def inject_translation():
+    return {'tr': translate}
+
+app.config['BABEL_DEFAULT_LOCALE'] = 'en'
 app.secret_key = os.environ.get('SECRET_KEY', 'dev-only-change-this-secret')
 DATABASE_URL = os.environ.get('DATABASE_URL', '').strip()
 if DATABASE_URL.startswith('postgres://'):
@@ -114,6 +403,13 @@ def init_db():
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         UNIQUE(buyer_id, order_id, farmer_id)
     );
+    CREATE TABLE IF NOT EXISTS password_reset_tokens (
+        token_hash TEXT PRIMARY KEY,
+        user_id BIGINT NOT NULL REFERENCES users(user_id) ON DELETE CASCADE,
+        expires_at TIMESTAMPTZ NOT NULL,
+        used SMALLINT NOT NULL DEFAULT 0,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
+    );
     """
     with get_db() as db:
         for statement in schema.split(";"):
@@ -204,16 +500,182 @@ def login():
         email=request.form.get('email','').strip().lower(); password=request.form.get('password',''); role=request.form.get('role','')
         with get_db() as db:
             user=db.execute('SELECT * FROM users WHERE email=%s AND role=%s',(email,role)).fetchone()
-        if user and check_password_hash(user['password_hash'],password):
-            session.clear(); session['user_id']=user['user_id']; session['name']=user['full_name']; session['role']=user['role']
-            return redirect(url_for('dashboard'))
+        if user and check_password_hash(user['password_hash'], password):
+         selected_language = session.get('language', 'en')
+
+        session.clear()
+
+        session['language'] = selected_language
+        session['user_id'] = user['user_id']
+        session['name'] = user['full_name']
+        session['role'] = user['role']
+
+        return redirect(url_for('dashboard'))
         flash('Email, password or account type is incorrect.', 'error')
     return render_template('auth.html', mode='login')
 
 
+
+def send_password_reset_email(recipient_email, reset_url):
+    """Send a reset link using Gmail SMTP credentials stored in environment variables."""
+    gmail_address = os.environ.get('GMAIL_ADDRESS', '').strip()
+    gmail_app_password = os.environ.get('GMAIL_APP_PASSWORD', '').replace(' ', '')
+    if not gmail_address or not gmail_app_password:
+        app.logger.error("Gmail SMTP is not configured. Set GMAIL_ADDRESS and GMAIL_APP_PASSWORD.")
+        return False
+
+    message = EmailMessage()
+    message['Subject'] = 'Reset your AgriBridge password'
+    message['From'] = gmail_address
+    message['To'] = recipient_email
+    message.set_content(
+        "Hello,\n\n"
+        "We received a request to reset the password for your AgriBridge account.\n\n"
+        f"Use this link within 30 minutes to choose a new password:\n{reset_url}\n\n"
+        "If you did not request this, you can ignore this email. Your password will not change.\n\n"
+        "AgriBridge Team"
+    )
+
+    try:
+        with smtplib.SMTP_SSL('smtp.gmail.com', 465, timeout=20) as smtp:
+            smtp.login(gmail_address, gmail_app_password)
+            smtp.send_message(message)
+        return True
+    except Exception:
+        app.logger.exception("Unable to send AgriBridge password reset email.")
+        return False
+
+
+@app.route('/forgot-password', methods=['GET', 'POST'])
+def forgot_password():
+    if request.method == 'POST':
+        email = request.form.get('email', '').strip().lower()
+
+        # Always show the same response so the page does not reveal whether
+        # an email address is registered.
+        generic_message = (
+            "If an account exists for that email and email delivery is configured, "
+            "a password reset link will be sent shortly."
+        )
+
+        if email:
+            with get_db() as db:
+                user = db.execute(
+                    'SELECT user_id, email FROM users WHERE lower(email)=lower(%s)',
+                    (email,)
+                ).fetchone()
+
+                if user:
+                    raw_token = secrets.token_urlsafe(32)
+                    token_hash = hashlib.sha256(raw_token.encode('utf-8')).hexdigest()
+                    expires_at = datetime.now(timezone.utc) + timedelta(minutes=30)
+
+                    # Invalidate any earlier unused reset links for this account.
+                    db.execute(
+                        'UPDATE password_reset_tokens SET used=1 '
+                        'WHERE user_id=%s AND used=0',
+                        (user['user_id'],)
+                    )
+                    db.execute(
+                        'INSERT INTO password_reset_tokens '
+                        '(token_hash, user_id, expires_at, used) VALUES (%s, %s, %s, 0)',
+                        (token_hash, user['user_id'], expires_at)
+                    )
+
+                    reset_url = url_for(
+                        'reset_password',
+                        token=raw_token,
+                        _external=True
+                    )
+                    send_password_reset_email(user['email'], reset_url)
+
+        flash(generic_message, 'success')
+        return redirect(url_for('forgot_password'))
+
+    return render_template('forgot_password.html')
+
+
+@app.route('/reset-password/<token>', methods=['GET', 'POST'])
+def reset_password(token):
+    token_hash = hashlib.sha256(token.encode('utf-8')).hexdigest()
+
+    with get_db() as db:
+        reset_record = db.execute(
+            """
+            SELECT token_hash, user_id
+            FROM password_reset_tokens
+            WHERE token_hash=%s AND used=0 AND expires_at > CURRENT_TIMESTAMP
+            """,
+            (token_hash,)
+        ).fetchone()
+
+    if not reset_record:
+        flash('This password reset link is invalid or has expired. Please request a new one.', 'error')
+        return redirect(url_for('forgot_password'))
+
+    if request.method == 'POST':
+        password = request.form.get('password', '')
+        confirm_password = request.form.get('confirm_password', '')
+
+        if len(password) < 8:
+            flash('Password must contain at least 8 characters.', 'error')
+            return render_template('reset_password.html', token=token)
+
+        if password != confirm_password:
+            flash('The passwords do not match.', 'error')
+            return render_template('reset_password.html', token=token)
+
+        with get_db() as db:
+            # Re-check and consume the token in the same transaction as the
+            # password update, preventing reuse and handling simultaneous requests.
+            current_token = db.execute(
+                """
+                SELECT user_id FROM password_reset_tokens
+                WHERE token_hash=%s AND used=0 AND expires_at > CURRENT_TIMESTAMP
+                FOR UPDATE
+                """,
+                (token_hash,)
+            ).fetchone()
+
+            if not current_token:
+                flash('This password reset link is invalid or has expired. Please request a new one.', 'error')
+                return redirect(url_for('forgot_password'))
+
+            db.execute(
+                'UPDATE users SET password_hash=%s WHERE user_id=%s',
+                (generate_password_hash(password), current_token['user_id'])
+            )
+            db.execute(
+                'UPDATE password_reset_tokens SET used=1 WHERE token_hash=%s',
+                (token_hash,)
+            )
+
+        flash('Your password has been reset. Please log in with your new password.', 'success')
+        return redirect(url_for('login'))
+
+    return render_template('reset_password.html', token=token)
+
+
+@app.route('/set-language/<language>')
+def set_language(language):
+    if language not in ('en', 'hi'):
+        language = 'en'
+
+    session['language'] = language
+
+    # Return the user to the page they were viewing.
+    return redirect(request.referrer or url_for('index'))
+
+
 @app.route('/logout')
 def logout():
-    session.clear(); flash('You have been logged out.', 'success'); return redirect(url_for('index'))
+    selected_language = session.get('language', 'en')
+
+    session.clear()
+    session['language'] = selected_language
+
+    flash('You have been logged out.', 'success')
+    return redirect(url_for('index'))
 
 
 @app.route('/dashboard')
