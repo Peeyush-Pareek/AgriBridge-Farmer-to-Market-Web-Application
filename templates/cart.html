@@ -1,0 +1,363 @@
+
+{% extends 'base.html' %}
+
+{% block title %}Shopping Cart | AgriBridge{% endblock %}
+
+{% block content %}
+
+<section class="dash-title">
+    <div>
+        <span class="eyebrow">BUYER WORKSPACE</span>
+        <h1>🛒 Your Shopping Cart</h1>
+        <p>Review your produce, choose pickup or delivery, and confirm your orders.</p>
+    </div>
+
+    <a class="btn secondary" href="{{ url_for('dashboard') }}">
+        ← Continue shopping
+    </a>
+</section>
+
+{% if items %}
+
+<section class="buyer-listings">
+
+    {% for item in items %}
+
+    <article class="buyer-listing cart-item"
+             data-subtotal="{{ item.subtotal }}">
+
+        <div class="crop-symbol small-symbol">🌾</div>
+
+        <div class="buyer-product">
+
+            <div class="listing-meta">
+                <span>{{ item.locality }}</span>
+                <span>Product P{{ '%04d'|format(item.product_id) }}</span>
+            </div>
+
+            <h3>{{ item.crop_name }}</h3>
+
+            <p>
+                Farmer:
+                <strong>{{ item.farmer_name }}</strong>
+            </p>
+
+            <p>
+                ₹{{ '%.2f'|format(item.price) }}/{{ item.unit }}
+                · Available: {{ item.quantity }} {{ item.unit }}
+            </p>
+
+            <p>
+                Line subtotal:
+                <strong>₹{{ '%.2f'|format(item.subtotal) }}</strong>
+            </p>
+
+            <div class="order-form">
+                <label>
+                    Cart quantity ({{ item.unit }})
+                    <input
+                        type="number"
+                        min="0.1"
+                        step="0.1"
+                        max="{{ item.quantity }}"
+                        value="{{ item.cart_quantity }}"
+                        disabled
+                    >
+                </label>
+            </div>
+
+            <label>
+                Fulfilment method
+
+                <select
+                    name="fulfilment_{{ item.cart_item_id }}"
+                    form="cart-checkout-form"
+                    class="cart-fulfilment"
+                    data-cart-id="{{ item.cart_item_id }}"
+                >
+                    <option value="pickup">
+                        Pickup – no delivery charge
+                    </option>
+
+                    <option value="delivery">
+                        Delivery
+                    </option>
+                </select>
+            </label>
+
+            <label
+                class="vendor-choice"
+                id="vendor-wrap-{{ item.cart_item_id }}"
+                style="display:none;"
+            >
+                Delivery vendor
+
+                <select
+                    name="vendor_{{ item.cart_item_id }}"
+                    form="cart-checkout-form"
+                    class="cart-vendor"
+                    data-cart-id="{{ item.cart_item_id }}"
+                >
+                    <option value="" data-fee="0">
+                        Choose a delivery vendor
+                    </option>
+
+                    {% for vendor in item.matched_vendors %}
+
+                    <option
+                        value="{{ vendor.vendor_id }}"
+                        data-fee="{{ vendor.delivery_fee }}"
+                    >
+                        {{ vendor.full_name }}
+                        ·
+                        {% if vendor.pricing_basis == 'gps_estimate' %}
+                            {{ '%.1f'|format(vendor.distance_km) }} km
+                        {% else %}
+                            flat fee
+                        {% endif %}
+                        · ₹{{ '%.2f'|format(vendor.delivery_fee) }}
+                        · ⭐ {{ '%.1f'|format(vendor.rating or 0) }}
+                    </option>
+
+                    {% endfor %}
+                </select>
+
+                {% if not item.matched_vendors %}
+                <small class="hint">
+                    No eligible vendor is currently available.
+                    Choose pickup or check back later.
+                </small>
+                {% endif %}
+
+            </label>
+
+            <p class="hint">
+                Delivery charges are estimates and are revalidated at checkout.
+            </p>
+
+        </div>
+
+        <div class="cart-item-actions">
+
+            <form
+                method="post"
+                action="{{ url_for('update_cart_item', cart_item_id=item.cart_item_id) }}"
+                class="order-form"
+            >
+                <label>
+                    Update quantity
+
+                    <input
+                        type="number"
+                        name="quantity"
+                        min="0.1"
+                        step="0.1"
+                        max="{{ item.quantity }}"
+                        value="{{ item.cart_quantity }}"
+                        required
+                    >
+                </label>
+
+                <button class="btn secondary" type="submit">
+                    Update
+                </button>
+            </form>
+
+            <form
+                method="post"
+                action="{{ url_for('remove_cart_item', cart_item_id=item.cart_item_id) }}"
+            >
+                <button class="btn secondary" type="submit">
+                    Remove
+                </button>
+            </form>
+
+        </div>
+
+    </article>
+
+    {% endfor %}
+
+</section>
+
+<section class="panel" style="margin-top:1.5rem;">
+
+    <h2>Order summary</h2>
+
+    <p>
+        Products subtotal:
+        <strong id="cart-subtotal">₹0.00</strong>
+    </p>
+
+    <p>
+        Estimated delivery charges:
+        <strong id="cart-delivery">₹0.00</strong>
+    </p>
+
+    <p class="price-line">
+        Grand total:
+        <strong id="cart-grand-total">₹0.00</strong>
+    </p>
+
+    <p class="hint">
+        Each cart product creates a separate order so each farmer
+        and delivery vendor can manage it independently.
+    </p>
+
+    <form
+        method="post"
+        action="{{ url_for('checkout_cart') }}"
+        id="cart-checkout-form"
+    >
+        <button class="btn primary full" type="submit">
+            Confirm and place all orders →
+        </button>
+    </form>
+
+</section>
+
+{% else %}
+
+<div class="empty-state">
+
+    🛒
+
+    <strong>Your cart is empty</strong>
+
+    <span>
+        Add produce from the buyer dashboard to get started.
+    </span>
+
+    <a class="btn primary" href="{{ url_for('dashboard') }}">
+        Browse produce
+    </a>
+
+</div>
+
+{% endif %}
+
+<script>
+document.addEventListener('DOMContentLoaded', function () {
+
+    const checkoutForm =
+        document.getElementById('cart-checkout-form');
+
+    if (!checkoutForm) return;
+
+    const fulfilmentSelects =
+        document.querySelectorAll('.cart-fulfilment');
+
+    const vendorSelects =
+        document.querySelectorAll('.cart-vendor');
+
+
+    function updateSummary() {
+
+        let subtotal = 0;
+        let delivery = 0;
+
+        document.querySelectorAll('.cart-item').forEach(function (item) {
+
+            subtotal += Number(item.dataset.subtotal || 0);
+
+        });
+
+
+        fulfilmentSelects.forEach(function (select) {
+
+            const id = select.dataset.cartId;
+
+            const wrap =
+                document.getElementById('vendor-wrap-' + id);
+
+            const vendor =
+                document.querySelector(
+                    '.cart-vendor[data-cart-id="' + id + '"]'
+                );
+
+
+            if (select.value === 'delivery') {
+
+                wrap.style.display = 'block';
+
+                const option =
+                    vendor && vendor.options[vendor.selectedIndex];
+
+                delivery += Number(
+                    option ? option.dataset.fee || 0 : 0
+                );
+
+            } else {
+
+                wrap.style.display = 'none';
+
+            }
+
+        });
+
+
+        document.getElementById('cart-subtotal').textContent =
+            '₹' + subtotal.toFixed(2);
+
+        document.getElementById('cart-delivery').textContent =
+            '₹' + delivery.toFixed(2);
+
+        document.getElementById('cart-grand-total').textContent =
+            '₹' + (subtotal + delivery).toFixed(2);
+
+    }
+
+
+    fulfilmentSelects.forEach(function (select) {
+
+        select.addEventListener('change', updateSummary);
+
+    });
+
+
+    vendorSelects.forEach(function (select) {
+
+        select.addEventListener('change', updateSummary);
+
+    });
+
+
+    checkoutForm.addEventListener('submit', function (event) {
+
+        for (const select of fulfilmentSelects) {
+
+            if (select.value === 'delivery') {
+
+                const vendor =
+                    document.querySelector(
+                        '.cart-vendor[data-cart-id="' +
+                        select.dataset.cartId + '"]'
+                    );
+
+                if (!vendor || !vendor.value) {
+
+                    event.preventDefault();
+
+                    alert(
+                        'Please select a delivery vendor for every product set to delivery.'
+                    );
+
+                    if (vendor) vendor.focus();
+
+                    return;
+
+                }
+
+            }
+
+        }
+
+    });
+
+
+    updateSummary();
+
+});
+</script>
+
+{% endblock %}
