@@ -500,24 +500,31 @@ def register():
 
 @app.route('/login', methods=['GET','POST'])
 def login():
-    if request.method=='POST':
-        email=request.form.get('email','').strip().lower(); password=request.form.get('password',''); role=request.form.get('role','')
+    if request.method == 'POST':
+        email = request.form.get('email', '').strip().lower()
+        password = request.form.get('password', '')
+        role = request.form.get('role', '')
+
         with get_db() as db:
-            user=db.execute('SELECT * FROM users WHERE email=%s AND role=%s',(email,role)).fetchone()
+            user = db.execute(
+                'SELECT * FROM users WHERE email=%s AND role=%s',
+                (email, role)
+            ).fetchone()
+
         if user and check_password_hash(user['password_hash'], password):
-         selected_language = session.get('language', 'en')
+            # Preserve the selected language while clearing any old session.
+            selected_language = session.get('language', 'en')
+            session.clear()
+            session['language'] = selected_language
+            session['user_id'] = user['user_id']
+            session['name'] = user['full_name']
+            session['role'] = user['role']
+            return redirect(url_for('dashboard'))
 
-        session.clear()
-
-        session['language'] = selected_language
-        session['user_id'] = user['user_id']
-        session['name'] = user['full_name']
-        session['role'] = user['role']
-
-        return redirect(url_for('dashboard'))
         flash('Email, password or account type is incorrect.', 'error')
-    return render_template('auth.html', mode='login')
+        return render_template('auth.html', mode='login')
 
+    return render_template('auth.html', mode='login')
 
 
 def send_password_reset_email(recipient_email, reset_url):
