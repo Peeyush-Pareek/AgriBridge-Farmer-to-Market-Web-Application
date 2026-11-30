@@ -252,6 +252,10 @@ TRANSLATIONS = {
         'Invalid delivery status.': 'डिलीवरी की स्थिति अमान्य है।',
         'Delivery status updated.': 'डिलीवरी की स्थिति अपडेट की गई।',
         'Delivery assignment not found.': 'डिलीवरी असाइनमेंट नहीं मिला।',
+        'Account does not exist. Please create an account first.': 'खाता मौजूद नहीं है। कृपया पहले एक खाता बनाएं।',
+        'Please enter your email address.': 'कृपया अपना ईमेल पता दर्ज करें।',
+        'Unable to send the reset email right now. Please try again later.': 'अभी पासवर्ड रीसेट ईमेल नहीं भेजा जा सका। कृपया बाद में फिर से प्रयास करें।',
+        'If email delivery is configured, a password reset link will be sent shortly.': 'यदि ईमेल सेवा कॉन्फ़िगर है, तो जल्द ही पासवर्ड रीसेट लिंक भेजा जाएगा।',
 
 
 
@@ -551,45 +555,47 @@ def forgot_password():
     if request.method == 'POST':
         email = request.form.get('email', '').strip().lower()
 
-        # Always show the same response so the page does not reveal whether
-        # an email address is registered.
-        generic_message = (
-            "If an account exists for that email and email delivery is configured, "
-            "a password reset link will be sent shortly."
-        )
+        if not email:
+            flash('Please enter your email address.', 'error')
+            return redirect(url_for('forgot_password'))
 
-        if email:
-            with get_db() as db:
-                user = db.execute(
-                    'SELECT user_id, email FROM users WHERE lower(email)=lower(%s)',
-                    (email,)
-                ).fetchone()
+        with get_db() as db:
+            user = db.execute(
+                'SELECT user_id, email FROM users WHERE lower(email)=lower(%s)',
+                (email,)
+            ).fetchone()
 
-                if user:
-                    raw_token = secrets.token_urlsafe(32)
-                    token_hash = hashlib.sha256(raw_token.encode('utf-8')).hexdigest()
-                    expires_at = datetime.now(timezone.utc) + timedelta(minutes=30)
+            if not user:
+                flash('Account does not exist. Please create an account first.', 'error')
+                return redirect(url_for('register'))
 
-                    # Invalidate any earlier unused reset links for this account.
-                    db.execute(
-                        'UPDATE password_reset_tokens SET used=1 '
-                        'WHERE user_id=%s AND used=0',
-                        (user['user_id'],)
-                    )
-                    db.execute(
-                        'INSERT INTO password_reset_tokens '
-                        '(token_hash, user_id, expires_at, used) VALUES (%s, %s, %s, 0)',
-                        (token_hash, user['user_id'], expires_at)
-                    )
+            raw_token = secrets.token_urlsafe(32)
+            token_hash = hashlib.sha256(raw_token.encode('utf-8')).hexdigest()
+            expires_at = datetime.now(timezone.utc) + timedelta(minutes=30)
 
-                    reset_url = url_for(
-                        'reset_password',
-                        token=raw_token,
-                        _external=True
-                    )
-                    send_password_reset_email(user['email'], reset_url)
+            # Invalidate any earlier unused reset links for this account.
+            db.execute(
+                'UPDATE password_reset_tokens SET used=1 '
+                'WHERE user_id=%s AND used=0',
+                (user['user_id'],)
+            )
+            db.execute(
+                'INSERT INTO password_reset_tokens '
+                '(token_hash, user_id, expires_at, used) VALUES (%s, %s, %s, 0)',
+                (token_hash, user['user_id'], expires_at)
+            )
 
-        flash(generic_message, 'success')
+            reset_url = url_for(
+                'reset_password',
+                token=raw_token,
+                _external=True
+            )
+            email_sent = send_password_reset_email(user['email'], reset_url)
+
+        if email_sent:
+            flash('If email delivery is configured, a password reset link will be sent shortly.', 'success')
+        else:
+            flash('Unable to send the reset email right now. Please try again later.', 'error')
         return redirect(url_for('forgot_password'))
 
     return render_template('forgot_password.html')
