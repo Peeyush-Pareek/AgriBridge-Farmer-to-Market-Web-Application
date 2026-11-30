@@ -7,18 +7,22 @@
 
 <section class="dash-title">
     <div>
-        <span class="eyebrow">{{ tr('BUYER WORKSPACE') }} · B{{ '%04d'|format(buyer.buyer_id) }}</span>
+        <span class="eyebrow">
+            {{ tr('BUYER WORKSPACE') }} · B{{ '%04d'|format(buyer.buyer_id) }}
+        </span>
         <h1>{{ tr('Find local produce') }}</h1>
         <p>{{ tr('Compare crop prices, local suppliers and delivery options.') }}</p>
     </div>
     <span class="role-pill">🧺 {{ tr('Buyer') }}</span>
 </section>
 
-
+<!-- SEARCH AND GPS LOCATION -->
 <form class="search-panel" method="get" autocomplete="off">
+
     <div>
         <label>
             {{ tr('Crop or farmer') }}
+
             <input
                 type="text"
                 name="q"
@@ -38,12 +42,14 @@
 
     <div>
         <label>
-            {{ tr('Locality') }}
+            {{ tr('Your locality') }}
+
             <input
                 type="text"
+                id="buyer-locality"
                 name="locality"
                 value="{{ locality }}"
-                placeholder="{{ tr('Search a locality') }}"
+                placeholder="{{ tr('Enter your locality') }}"
                 list="locality-suggestions"
             >
 
@@ -53,6 +59,24 @@
                 {% endfor %}
             </datalist>
         </label>
+
+        <input type="hidden"
+               name="latitude"
+               id="buyer-latitude">
+
+        <input type="hidden"
+               name="longitude"
+               id="buyer-longitude">
+
+        <button type="button"
+                class="btn secondary"
+                id="detect-location">
+            📍 {{ tr('Use my current location') }}
+        </button>
+
+        <small id="location-message" class="hint">
+            {{ tr('You can enter your locality manually or detect it automatically.') }}
+        </small>
     </div>
 
     <button class="btn primary" type="submit">
@@ -62,15 +86,124 @@
     <a class="btn secondary" href="{{ url_for('dashboard') }}">
         {{ tr('Clear') }}
     </a>
+
 </form>
 
+<script>
+document.addEventListener("DOMContentLoaded", function () {
 
+    const button = document.getElementById("detect-location");
+    const localityInput = document.getElementById("buyer-locality");
+    const latitudeInput = document.getElementById("buyer-latitude");
+    const longitudeInput = document.getElementById("buyer-longitude");
+    const message = document.getElementById("location-message");
+
+    localityInput.addEventListener("input", function () {
+        latitudeInput.value = "";
+        longitudeInput.value = "";
+    });
+
+    button.addEventListener("click", function () {
+
+        if (!navigator.geolocation) {
+            message.textContent =
+                "Location detection is not supported by your browser.";
+            return;
+        }
+
+        message.textContent = "Detecting your location...";
+        button.disabled = true;
+
+        navigator.geolocation.getCurrentPosition(
+
+            async function (position) {
+
+                const latitude = position.coords.latitude;
+                const longitude = position.coords.longitude;
+
+                try {
+                    const url =
+                        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${latitude}&lon=${longitude}`;
+
+                    const response = await fetch(url);
+
+                    if (!response.ok) {
+                        throw new Error("Location lookup failed");
+                    }
+
+                    const data = await response.json();
+                    const address = data.address || {};
+
+                    const detectedLocality =
+                        address.village ||
+                        address.town ||
+                        address.city ||
+                        address.suburb ||
+                        address.municipality ||
+                        address.county;
+
+                    if (detectedLocality) {
+
+                        localityInput.value = detectedLocality;
+                        latitudeInput.value = latitude;
+                        longitudeInput.value = longitude;
+
+                        message.textContent =
+                            "Location detected: " +
+                            detectedLocality +
+                            ". Click Search crops to continue.";
+
+                    } else {
+
+                        latitudeInput.value = "";
+                        longitudeInput.value = "";
+
+                        message.textContent =
+                            "Could not identify your locality. Please enter it manually.";
+                    }
+
+                } catch (error) {
+
+                    latitudeInput.value = "";
+                    longitudeInput.value = "";
+
+                    message.textContent =
+                        "Could not detect locality. Please enter it manually.";
+
+                } finally {
+                    button.disabled = false;
+                }
+            },
+
+            function () {
+
+                message.textContent =
+                    "Location permission denied or unavailable. Please enter your locality manually.";
+
+                button.disabled = false;
+            },
+
+            {
+                enableHighAccuracy: true,
+                timeout: 15000,
+                maximumAge: 60000
+            }
+        );
+    });
+
+});
+</script>
+
+<!-- AVAILABLE LISTINGS -->
 <section class="section-heading">
     <div>
         <span class="eyebrow">{{ tr('AVAILABLE NOW') }}</span>
         <h2>{{ tr('Supplier listings') }}</h2>
     </div>
-    <span class="muted">{{ tr('Sorted by price · Reference prices are demo data') }}</span>
+
+    <span class="muted">
+        {{ tr('Sorted by price · Reference prices are demo data') }}
+    </span>
 </section>
 
 {% if listings %}
@@ -124,6 +257,7 @@
 
         </div>
 
+        <!-- ORDER FORM -->
         <form class="order-form"
               method="post"
               action="{{ url_for('place_order',product_id=l.product_id) }}">
@@ -149,18 +283,44 @@
 
             <label>
                 {{ tr('Delivery vendor') }}
-                <select name="vendor_id">
-                    <option value="">{{ tr('Choose vendor for delivery') }}</option>
 
-                    {% for v in vendors %}
-                    <option value="{{ v.vendor_id }}">
-                        {{ v.full_name }} · ₹{{ '%.2f'|format(v.delivery_fee) }}
-                        · {{ v.service_area }} · ⭐{{ '%.1f'|format(v.rating) }}
+                <select name="vendor_id">
+
+                    <option value="">
+                        {{ tr('Choose vendor for delivery') }}
                     </option>
-                    {% endfor %}
+
+                    {% if l.matched_vendors %}
+
+                        {% for v in l.matched_vendors %}
+
+                            <option value="{{ v.vendor_id }}">
+                                {{ v.full_name }}
+                                · {% if v.pricing_basis == 'gps_estimate' %}
+                                    {{ '%.1f'|format(v.distance_km) }} km trip
+                                  {% else %}
+                                    GPS incomplete
+                                  {% endif %}
+                                · ₹{{ '%.2f'|format(v.delivery_fee) }} estimated fee
+                                · ⭐{{ '%.1f'|format(v.rating or 0) }}
+                            </option>
+
+                        {% endfor %}
+
+                    {% else %}
+
+                        <option value="" disabled>
+                            No eligible vendors currently serve {{ l.locality }}
+                        </option>
+
+                    {% endif %}
 
                 </select>
             </label>
+
+            <p class="hint">
+                {{ tr('Vendors are suggested based on the farmer locality. Final delivery charges will depend on distance.') }}
+            </p>
 
             <p class="hint">
                 {{ tr('Delivery fees are added to the product total. Vendor selection is required for delivery.') }}
@@ -183,11 +343,14 @@
 <div class="empty-state">
     🔎
     <strong>{{ tr('No matching produce') }}</strong>
-    <span>{{ tr('Try another crop or locality, or check back later.') }}</span>
+    <span>
+        {{ tr('Try another crop or locality, or check back later.') }}
+    </span>
 </div>
 
 {% endif %}
 
+<!-- ORDER HISTORY -->
 <section class="panel">
 
     <div class="panel-heading">
@@ -206,8 +369,13 @@
         <article class="order-card">
 
             <div class="order-top">
-                <strong>{{ tr('Order') }} #{{ '%04d'|format(o.order_id) }}</strong>
-                <span class="status">{{ tr(o.status) }}</span>
+                <strong>
+                    {{ tr('Order') }} #{{ '%04d'|format(o.order_id) }}
+                </strong>
+
+                <span class="status">
+                    {{ tr(o.status) }}
+                </span>
             </div>
 
             <h3>{{ o.crop_name }}</h3>
@@ -216,23 +384,34 @@
 
             <p>
                 {{ tr('Quantity') }}: {{ o.quantity }}
-                · {{ tr('Price at order:') }} ₹{{ '%.2f'|format(o.unit_price) }}
+                · {{ tr('Price at order:') }}
+                ₹{{ '%.2f'|format(o.unit_price) }}
             </p>
 
             <p>
                 {{ tr(o.fulfilment_type|title) }}
-                {% if o.delivery_fee %}
-                · {{ tr('Delivery') }} ₹{{ '%.2f'|format(o.delivery_fee) }}
+
+                {% if o.delivery_fee is not none and o.delivery_fee > 0 %}
+                    · {{ tr('Delivery') }}
+                    ₹{{ '%.2f'|format(o.delivery_fee) }}
+                {% endif %}
+
+                {% if o.pricing_basis == 'gps_estimate' and o.distance_km is not none %}
+                    · {{ '%.1f'|format(o.distance_km) }} km estimated trip
                 {% endif %}
             </p>
 
             <p>
                 {{ tr('Total:') }}
-                <strong>₹{{ '%.2f'|format(o.total_amount) }}</strong>
+                <strong>
+                    ₹{{ '%.2f'|format(o.total_amount) }}
+                </strong>
             </p>
 
             {% if o.delivery_status %}
-            <p>{{ tr('Delivery') }}: {{ tr(o.delivery_status) }}</p>
+            <p>
+                {{ tr('Delivery') }}: {{ tr(o.delivery_status) }}
+            </p>
             {% endif %}
 
         </article>

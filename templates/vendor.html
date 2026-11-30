@@ -21,6 +21,7 @@
 
 <section class="dashboard-columns">
 
+    <!-- DELIVERY SETTINGS -->
     <form class="panel form-panel"
           method="post"
           action="{{ url_for('vendor_availability') }}">
@@ -32,13 +33,80 @@
             </div>
         </div>
 
+
+        <div>
+            <label>
+                {{ tr('Base locality') }}
+                <input type="text"
+                    name="service_area"
+                    id="vendor-base-locality"
+                    value="{{ vendor.service_area or '' }}"
+                    placeholder="{{ tr('Enter your base locality') }}"
+                    required>
+            </label>
+
+            <button type="button"
+                    class="btn secondary"
+                    id="vendor-detect-location">
+                📍 Use my current location
+            </button>
+
+            <small id="vendor-location-message" class="muted">
+                Enter your base locality manually or detect it automatically.
+            </small>
+        </div>
+
+        <input type="hidden" name="latitude" id="vendor-latitude">
+        <input type="hidden" name="longitude" id="vendor-longitude">
+
+
         <label>
-            {{ tr('Service area') }}
-            <input value="{{ vendor.service_area }}" disabled>
+            {{ tr('Service localities') }}
+            <textarea name="service_localities"
+                      rows="3"
+                      placeholder="{{ tr('Example: Ponda, Farmagudi, Tisk') }}"
+                      required>{{ vendor.service_localities or '' }}</textarea>
+            <small class="muted">
+                {{ tr('Enter the localities where you provide delivery, separated by commas.') }}
+            </small>
         </label>
 
         <label>
-            {{ tr('Delivery fee (₹)') }}
+            {{ tr('Delivery charge per km (₹)') }}
+            <input type="number"
+                   name="charge_per_km"
+                   min="0"
+                   step="0.01"
+                   value="{{ vendor.charge_per_km or '' }}"
+                   placeholder="e.g. 8"
+                   required>
+        </label>
+
+        <label>
+            {{ tr('Maximum delivery distance (km)') }}
+            <input type="number"
+                   name="max_delivery_distance"
+                   min="0.1"
+                   step="0.1"
+                   value="{{ vendor.max_delivery_distance or '' }}"
+                   placeholder="e.g. 30"
+                   required>
+        </label>
+
+        <label>
+            {{ tr('Minimum delivery charge (₹)') }}
+            <input type="number"
+                   name="min_delivery_charge"
+                   min="0"
+                   step="0.01"
+                   value="{{ vendor.min_delivery_charge or '' }}"
+                   placeholder="e.g. 30"
+                   required>
+        </label>
+
+        <!-- Retained for compatibility with existing orders -->
+        <label>
+            {{ tr('Existing delivery fee (₹)') }}
             <input type="number"
                    name="delivery_fee"
                    min="0"
@@ -64,12 +132,13 @@
             {{ tr('Available for new deliveries') }}
         </label>
 
-        <button class="btn primary full">
+        <button class="btn primary full" type="submit">
             {{ tr('Save delivery settings') }}
         </button>
 
     </form>
 
+    <!-- ASSIGNED DELIVERIES -->
     <section class="panel">
 
         <div class="panel-heading">
@@ -111,7 +180,7 @@
                 </p>
 
                 <form method="post"
-                      action="{{ url_for('update_delivery_status',delivery_id=d.delivery_id) }}"
+                      action="{{ url_for('update_delivery_status', delivery_id=d.delivery_id) }}"
                       class="inline-actions">
 
                     <select name="status">
@@ -121,7 +190,7 @@
                         <option value="Cancelled">{{ tr('Cancelled') }}</option>
                     </select>
 
-                    <button class="btn small primary">
+                    <button class="btn small primary" type="submit">
                         {{ tr('Update status') }}
                     </button>
 
@@ -147,6 +216,7 @@
 
 </section>
 
+<!-- VENDOR COMPARISON -->
 <section class="panel">
 
     <div class="panel-heading">
@@ -157,7 +227,7 @@
     </div>
 
     <p class="muted">
-        {{ tr('Buyers can compare active vendors by fee and rating. This table uses the service details vendors have registered.') }}
+        {{ tr('Compare vendor service areas, delivery rates and ratings.') }}
     </p>
 
     <div class="table-list">
@@ -172,14 +242,20 @@
                 <strong>{{ v.full_name }}</strong>
 
                 <small>
-                    {{ v.service_area }} ·
-                    {{ tr('Capacity') }} {{ v.capacity_kg }} kg
+                    {{ v.service_area }}
+                    · {{ tr('Capacity') }} {{ v.capacity_kg }} kg
+                </small>
+
+                <small>
+                    {{ tr('Rate:') }}
+                    ₹{{ '%.2f'|format(v.charge_per_km or 0) }}/km
+                    · {{ tr('Maximum distance:') }}
+                    {{ v.max_delivery_distance or 0 }} km
                 </small>
             </div>
 
             <strong>
-                ₹{{ '%.2f'|format(v.delivery_fee) }}
-                · ⭐{{ '%.1f'|format(v.rating) }}
+                ⭐{{ '%.1f'|format(v.rating) }}
             </strong>
 
         </div>
@@ -189,5 +265,93 @@
     </div>
 
 </section>
+
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    const button = document.getElementById("vendor-detect-location");
+    const locality = document.getElementById("vendor-base-locality");
+    const latitude = document.getElementById("vendor-latitude");
+    const longitude = document.getElementById("vendor-longitude");
+    const message = document.getElementById("vendor-location-message");
+
+    locality.addEventListener("input", function () {
+        latitude.value = "";
+        longitude.value = "";
+    });
+
+    button.addEventListener("click", function () {
+        if (!navigator.geolocation) {
+            message.textContent =
+                "Your browser does not support location detection.";
+            return;
+        }
+
+        button.disabled = true;
+        message.textContent = "Detecting vendor location...";
+
+        navigator.geolocation.getCurrentPosition(
+            async function (position) {
+                const lat = position.coords.latitude;
+                const lon = position.coords.longitude;
+
+                try {
+                    const url =
+                        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}`;
+
+                    const response = await fetch(url);
+
+                    if (!response.ok) {
+                        throw new Error("Location lookup failed");
+                    }
+
+                    const data = await response.json();
+                    const address = data.address || {};
+
+                    const detectedLocality =
+                        address.village ||
+                        address.town ||
+                        address.city ||
+                        address.suburb ||
+                        address.municipality ||
+                        address.county;
+
+                    if (!detectedLocality) {
+                        throw new Error("Locality not found");
+                    }
+
+                    locality.value = detectedLocality;
+                    latitude.value = lat;
+                    longitude.value = lon;
+
+                    message.textContent =
+                        "Vendor location detected: " + detectedLocality;
+
+                } catch (error) {
+                    latitude.value = "";
+                    longitude.value = "";
+
+                    message.textContent =
+                        "Could not identify locality. Please enter it manually.";
+                } finally {
+                    button.disabled = false;
+                }
+            },
+
+            function () {
+                message.textContent =
+                    "Location permission denied or unavailable. Enter your locality manually.";
+                button.disabled = false;
+            },
+
+            {
+                enableHighAccuracy: true,
+                timeout: 15000,
+                maximumAge: 60000
+            }
+        );
+    });
+});
+</script>
 
 {% endblock %}

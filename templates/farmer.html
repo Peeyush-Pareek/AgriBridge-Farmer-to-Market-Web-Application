@@ -21,12 +21,10 @@
         <span>{{ tr('Your products') }}</span>
         <strong>{{ listings|length }}</strong>
     </div>
-
     <div class="stat">
         <span>{{ tr('Buyer requests') }}</span>
         <strong>{{ orders|length }}</strong>
     </div>
-
     <div class="stat">
         <span>{{ tr('Your locality') }}</span>
         <strong class="stat-small">{{ farmer.locality }}</strong>
@@ -57,7 +55,6 @@
                 {{ tr('Quantity *') }}
                 <input name="quantity" type="number" min="0.1" step="0.1" required>
             </label>
-
             <label>
                 {{ tr('Unit') }}
                 <select name="unit">
@@ -74,10 +71,37 @@
             <input name="price" type="number" min="0" step="0.01" required>
         </label>
 
-        <label>
-            {{ tr('Pickup locality *') }}
-            <input name="locality" required value="{{ farmer.locality }}">
-        </label>
+        <div>
+            <label>
+                {{ tr('Pickup locality *') }}
+                <input type="text"
+                       name="locality"
+                       id="farmer-locality"
+                       required
+                       value="{{ farmer.locality }}"
+                       placeholder="Enter your farm locality">
+            </label>
+
+            <button type="button"
+                    class="btn secondary"
+                    id="farmer-detect-location">
+                📍 Use my current location
+            </button>
+
+            <small id="farmer-location-message" class="hint">
+                Enter your locality manually or detect it automatically.
+            </small>
+        </div>
+
+        <input type="hidden"
+               name="latitude"
+               id="farmer-latitude"
+               value="{{ farmer.latitude if farmer.latitude is not none else '' }}">
+
+        <input type="hidden"
+               name="longitude"
+               id="farmer-longitude"
+               value="{{ farmer.longitude if farmer.longitude is not none else '' }}">
 
         <label>
             {{ tr('Available date') }}
@@ -96,11 +120,9 @@
         <p class="hint">
             {{ tr('Each listing receives its own unique product ID.') }}
         </p>
-
     </form>
 
     <div class="panel">
-
         <div class="panel-heading">
             <div>
                 <span class="eyebrow">{{ tr('YOUR INVENTORY') }}</span>
@@ -109,13 +131,9 @@
         </div>
 
         {% if listings %}
-
         <div class="table-list">
-
             {% for l in listings %}
-
             <div class="list-row">
-
                 <div class="crop-mini">
                     {{ '🍅' if l.crop_name|lower=='tomato' else ('🍌' if l.crop_name|lower=='banana' else ('🧅' if l.crop_name|lower=='onion' else '🌾')) }}
                 </div>
@@ -125,36 +143,28 @@
                         {{ l.crop_name }}
                         <span class="id-tag">P{{ '%04d'|format(l.product_id) }}</span>
                     </strong>
-
                     <small>
                         {{ l.locality }} · {{ l.quantity }} {{ l.unit }} {{ tr('left') }}
                     </small>
                 </div>
 
                 <strong>₹{{ '%.2f'|format(l.price) }}</strong>
-
             </div>
-
             {% endfor %}
-
         </div>
 
         {% else %}
-
         <div class="empty-state">
             🌱
             <strong>{{ tr('No listings yet') }}</strong>
             <span>{{ tr('Add your first crop using the form.') }}</span>
         </div>
-
         {% endif %}
-
     </div>
 
 </section>
 
 <section class="panel">
-
     <div class="panel-heading">
         <div>
             <span class="eyebrow">{{ tr('ORDER MANAGEMENT') }}</span>
@@ -163,18 +173,14 @@
     </div>
 
     {% if orders %}
-
     <div class="orders-grid">
-
         {% for o in orders %}
-
         <article class="order-card">
 
             <div class="order-top">
                 <strong>
                     {{ tr('Order') }} #{{ '%04d'|format(o.order_id) }}
                 </strong>
-
                 <span class="status">{{ tr(o.status) }}</span>
             </div>
 
@@ -196,7 +202,6 @@
             </p>
 
             {% if o.status == 'Requested' %}
-
             <form method="post"
                   action="{{ url_for('update_order_status',order_id=o.order_id) }}"
                   class="inline-actions">
@@ -212,27 +217,113 @@
                         value="Rejected">
                     {{ tr('Reject') }}
                 </button>
-
             </form>
-
             {% endif %}
 
         </article>
-
         {% endfor %}
-
     </div>
 
     {% else %}
-
     <div class="empty-state">
         📦
         <strong>{{ tr('No buyer requests yet') }}</strong>
         <span>{{ tr('New orders will appear here with buyer and product IDs.') }}</span>
     </div>
-
     {% endif %}
-
 </section>
+
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+
+    const button = document.getElementById("farmer-detect-location");
+    const locality = document.getElementById("farmer-locality");
+    const latitude = document.getElementById("farmer-latitude");
+    const longitude = document.getElementById("farmer-longitude");
+    const message = document.getElementById("farmer-location-message");
+
+    locality.addEventListener("input", function () {
+        latitude.value = "";
+        longitude.value = "";
+    });
+
+    button.addEventListener("click", function () {
+
+        if (!navigator.geolocation) {
+            message.textContent =
+                "Your browser does not support location detection.";
+            return;
+        }
+
+        button.disabled = true;
+        message.textContent = "Detecting your farm location...";
+
+        navigator.geolocation.getCurrentPosition(
+            async function (position) {
+
+                const lat = position.coords.latitude;
+                const lon = position.coords.longitude;
+
+                try {
+                    const url =
+                        `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lon}`;
+
+                    const response = await fetch(url);
+
+                    if (!response.ok) {
+                        throw new Error("Location lookup failed");
+                    }
+
+                    const data = await response.json();
+                    const address = data.address || {};
+
+                    const detectedLocality =
+                        address.village ||
+                        address.town ||
+                        address.city ||
+                        address.suburb ||
+                        address.municipality ||
+                        address.county;
+
+                    if (!detectedLocality) {
+                        throw new Error("Locality not found");
+                    }
+
+                    locality.value = detectedLocality;
+                    latitude.value = lat;
+                    longitude.value = lon;
+
+                    message.textContent =
+                        "Farm location detected: " + detectedLocality;
+
+                } catch (error) {
+                    latitude.value = "";
+                    longitude.value = "";
+
+                    message.textContent =
+                        "Could not identify locality. Please enter it manually.";
+
+                } finally {
+                    button.disabled = false;
+                }
+
+            },
+
+            function () {
+                message.textContent =
+                    "Location permission denied or unavailable. Enter your locality manually.";
+
+                button.disabled = false;
+            },
+
+            {
+                enableHighAccuracy: true,
+                timeout: 15000,
+                maximumAge: 60000
+            }
+        );
+    });
+});
+</script>
 
 {% endblock %}
