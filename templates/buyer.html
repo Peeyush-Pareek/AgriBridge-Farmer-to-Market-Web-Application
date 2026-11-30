@@ -14,24 +14,56 @@
     <span class="role-pill">🧺 {{ tr('Buyer') }}</span>
 </section>
 
-<form class="search-panel" method="get">
+
+<form class="search-panel" method="get" autocomplete="off">
     <div>
         <label>
             {{ tr('Crop or farmer') }}
-            <input name="q" value="{{ q }}" placeholder="{{ tr('Search tomatoes, rice…') }}">
+            <input
+                type="text"
+                name="q"
+                value="{{ q }}"
+                placeholder="{{ tr('Search tomatoes, rice…') }}"
+                list="crop-farmer-suggestions"
+            >
+
+            <datalist id="crop-farmer-suggestions">
+                {% for l in listings %}
+                    <option value="{{ l.crop_name }}">
+                    <option value="{{ l.farmer_name }}">
+                {% endfor %}
+            </datalist>
         </label>
     </div>
 
     <div>
         <label>
             {{ tr('Locality') }}
-            <input name="locality" value="{{ locality }}" placeholder="{{ tr('Search a locality') }}">
+            <input
+                type="text"
+                name="locality"
+                value="{{ locality }}"
+                placeholder="{{ tr('Search a locality') }}"
+                list="locality-suggestions"
+            >
+
+            <datalist id="locality-suggestions">
+                {% for l in listings %}
+                    <option value="{{ l.locality }}">
+                {% endfor %}
+            </datalist>
         </label>
     </div>
 
-    <button class="btn primary">{{ tr('Search crops') }}</button>
-    <a class="btn secondary" href="{{ url_for('dashboard') }}">{{ tr('Clear') }}</a>
+    <button class="btn primary" type="submit">
+        {{ tr('Search crops') }}
+    </button>
+
+    <a class="btn secondary" href="{{ url_for('dashboard') }}">
+        {{ tr('Clear') }}
+    </a>
 </form>
+
 
 <section class="section-heading">
     <div>
